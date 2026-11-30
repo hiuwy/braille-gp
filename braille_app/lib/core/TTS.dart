@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
-import 'crash_log.dart';
+import 'package:braille_app/core/crash_log.dart';
 
 /// Change this whenever the files in assets/tts/ change, so phones copy the
 /// new model instead of reusing the old one.
@@ -28,6 +28,8 @@ class TTS {
   int _request = 0;
   String? _audioFile;
   bool _disposed = false;
+  bool _enabled = true;
+  double _speed = 1.0;
 
   /// Reply ports of requests the worker has not answered yet. If the worker
   /// dies, these get an error so [speak] does not wait forever.
@@ -43,6 +45,18 @@ class TTS {
     } catch (error, stack) {
       CrashLog.error('TTS', 'Warm-up failed: $error', stack);
     }
+  }
+
+  void configure({
+    required bool enabled,
+    required double speed,
+    required double volume,
+  }) {
+    _enabled = enabled;
+    _speed = speed;
+    _player.setVolume(volume);
+
+    if (!enabled) stop();
   }
 
   Future<SendPort> _startWorker() async {
@@ -154,7 +168,7 @@ class TTS {
   }
 
   Future<void> speak(String text) async {
-    if (_disposed || text.trim().isEmpty) return;
+    if (_disposed || !_enabled || text.trim().isEmpty) return;
     final request = ++_request;
     await _player.stop();
     final worker = await _ready;
@@ -167,7 +181,7 @@ class TTS {
     CrashLog.log('TTS', 'Generating "$text" (${CrashLog.memory()})');
     final reply = ReceivePort();
     _pending.add(reply);
-    worker.send(<Object>[text, output, reply.sendPort]);
+    worker.send(<Object>[text, output, reply.sendPort, _speed]);
     final Object? error;
     try {
       error = await reply.first;
@@ -231,6 +245,14 @@ Future<void> textToSpeech(String text) async {
 /// Loads the Piper model ahead of time so the first [textToSpeech] is quick.
 Future<void> initTextToSpeech() => _sharedTts.warmUp();
 
+void configureSpeech({
+  required bool enabled,
+  required double rate,
+  required double volume,
+}) {
+  _sharedTts.configure(enabled: enabled, speed: rate, volume: volume);
+}
+
 /// Stops any speech that is playing or being generated.
 Future<void> stopTextToSpeech() => _sharedTts.stop();
 
@@ -279,8 +301,9 @@ void _ttsWorker(List<Object?> arguments) {
     final text = request[0] as String;
     final output = request[1] as String;
     final reply = request[2] as SendPort;
+    final speed = request[3] as double;
     try {
-      final audio = engine.generate(text: text, sid: 0, speed: 1.0);
+      final audio = engine.generate(text: text, sid: 0, speed: speed);
       if (audio.samples.isEmpty) throw StateError('Piper generated no audio.');
       if (!sherpa.writeWave(
         filename: output,

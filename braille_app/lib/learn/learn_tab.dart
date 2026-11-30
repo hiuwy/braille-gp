@@ -4,8 +4,8 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import "TTS.dart";
-import "bluetooth.dart";
+import "../core/TTS.dart";
+import "../core/bluetooth.dart";
 
 class BrailleAlphabet {
   static const List<int> binaryLetterSums = [

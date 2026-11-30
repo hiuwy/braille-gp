@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import "alphabet_game.dart";
 import "braille_alphabet_page.dart";
-import "bluetooth.dart";
+import "../core/bluetooth.dart";
 
 class LibraryTab extends StatelessWidget {
   final BrailleDevice device;

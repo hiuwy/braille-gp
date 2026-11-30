@@ -1,13 +1,13 @@
 import 'package:accessibility_tools/accessibility_tools.dart';
 import 'package:material_ui/material_ui.dart';
 
-import "TTS.dart";
-import "crash_log.dart";
-import "bluetooth.dart";
-import "app_settings.dart";
-import "settings_tab.dart";
-import "library_tab.dart";
-import "learn_tab.dart";
+import 'package:braille_app/core/TTS.dart';
+import 'package:braille_app/core/crash_log.dart';
+import 'package:braille_app/core/bluetooth.dart';
+import 'package:braille_app/core/app_settings.dart';
+import 'package:braille_app/settings/settings_tab.dart';
+import 'package:braille_app/library/library_tab.dart';
+import 'package:braille_app/learn/learn_tab.dart';
 
 void main() {
   runAppWithCrashLogging(const MyApp());

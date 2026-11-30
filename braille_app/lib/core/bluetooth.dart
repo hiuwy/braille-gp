@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import 'crash_log.dart';
+import 'package:braille_app/core/crash_log.dart';
 
 class BrailleDevice extends ChangeNotifier {
   final FlutterReactiveBle _ble = FlutterReactiveBle();

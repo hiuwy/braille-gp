@@ -3,9 +3,9 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import "TTS.dart";
-import "bluetooth.dart";
-import "learn_tab.dart"; // for BrailleAlphabet
+import 'package:braille_app/core/TTS.dart';
+import 'package:braille_app/core/bluetooth.dart';
+import 'package:braille_app/learn/learn_tab.dart';
 
 class AlphabetGamePage extends StatefulWidget {
   final BrailleDevice device;

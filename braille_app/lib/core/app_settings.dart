@@ -1,7 +1,5 @@
-import 'dart:ui';
-
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:braille_app/core/TTS.dart';
 
 enum ColorMode { none, protanopia, deuteranopia, tritanopia, inverted, grayscale }
 
@@ -49,6 +47,38 @@ class AppSettings extends ChangeNotifier {
     }
   }
 
+  void _applySpeech() {
+    configureSpeech(
+      enabled: _speechEnabled,
+      rate: _speechRate,
+      volume: _speechVolume,
+    );
+  }
+
+  bool _speechEnabled = true;
+  bool get speechEnabled => _speechEnabled;
+  set speechEnabled(bool value) {
+    _speechEnabled = value;
+    _applySpeech();
+    notifyListeners();
+  }
+
+  double _speechRate = 1.0;
+  double get speechRate => _speechRate;
+  set speechRate(double value) {
+    _speechRate = value;
+    _applySpeech();
+    notifyListeners();
+  }
+
+  double _speechVolume = 1.0;
+  double get speechVolume => _speechVolume;
+  set speechVolume(double value) {
+    _speechVolume = value;
+    _applySpeech();
+    notifyListeners();
+  }
+
   DensityOption _density = DensityOption.standard;
   DensityOption get density => _density;
   set density(DensityOption value) {
@@ -74,7 +104,6 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Common approximations of colour-vision deficiencies.
   ColorFilter? get colorFilter {
     switch (_colorMode) {
       case ColorMode.none:
