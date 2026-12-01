@@ -40,7 +40,7 @@ static const uint8_t read_touchpad_cmd[] = {
 std::atomic<bool> deviceConnected{false};
 
 class BrailleServiceCallbacks : public BLEServerCallbacks
-{
+{aw
   public:
   void onConnect(BLEServer *pServer) override
   {

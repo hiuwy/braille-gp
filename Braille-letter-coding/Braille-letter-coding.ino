@@ -179,7 +179,7 @@ void loop() {
 
     case WAITING_ANSWER:
       if (submitPressed) {
-        Serial.println("V ignored: still waiting for the answer");
+        Serial.println(" Y ignored: still waiting for the answer");
       }
       if (resetPressed) {
         // The letter was already sent, so the app's answer must still arrive first.
