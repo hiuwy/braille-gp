@@ -182,6 +182,13 @@ void setup() {
 void loop() 
 {
   unsigned long now = millis();
+
+  if (millis() % 1000 == 0)
+  {
+    Serial.print("Current state: ");
+    Serial.println(state);
+  }
+  
   for (int i = 0; i < NUM_DOTS; i++)
   {
     if (updatePin(dots[i], now)) 
@@ -192,7 +199,7 @@ void loop()
     }
   }
 
-  bool submitPressed = updatePin(submitButton, now) && submitButton.stableState == BUTTON_PRESSED;
+  bool submitPressed = updatePin(submitButton, now);
   bool resetPressed  = updatePin(resetButton, now)  && resetButton.stableState == BUTTON_PRESSED;
   
   if(disconnectRequested.exchange(false))
@@ -203,6 +210,7 @@ void loop()
       state = WAITING_DOTS_DOWN;
     }
   }
+
 
   switch (state) 
   {
@@ -216,6 +224,7 @@ void loop()
       }
       if (submitPressed) 
       {
+        Serial.println("SubmitPressed");
         uint8_t mask = readMask();
         if (deviceConnected.load() == true)
         {
