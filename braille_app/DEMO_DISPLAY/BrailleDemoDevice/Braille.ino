@@ -18,8 +18,10 @@ const int SUBMIT_PIN = 19;   // Y
 #define SERVICE_UUID "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
 #define MASK_CHARACTERISTIC_UUID "beb5483e-36e1-4688-b7f5-ea07361b26a8"
 #define CONTROL_CHARACTERISTIC_UUID "a0c14c2b-ce60-4e5e-9a25-946aa608cb37"
+#define STATE_CHARACTERISTIC_UUID "22af8bd0-a53c-4bcc-a108-02e73d8b8bd5"
 BLECharacteristic *maskCharacteristic = nullptr;
 BLECharacteristic *controlCharacteristic = nullptr;
+BLECharacteristic *stateCharacteristic = nullptr;
 
 std::atomic<bool> deviceConnected{false};
 std::atomic<uint8_t> receivedCommand{0x00};
@@ -33,6 +35,8 @@ const int BUTTON_PRESSED = LOW;
 const unsigned long DEBOUNCE_MS = 30;
 const uint8_t ANSWER_CORRECT = 0x01;    
 const uint8_t ANSWER_INCORRECT = 0x02; 
+const uint8_t READY_STATE_MSG = 0x03;
+const uint8_t RESET_STATE_MSG = 0x04;
 
 struct DebouncedPin {
   int pin;
@@ -68,6 +72,7 @@ bool updatePin(DebouncedPin &p, unsigned long now) {
 
 enum DeviceState { READY, WAITING_ANSWER, WAITING_DOTS_DOWN };
 DeviceState state = READY;
+DeviceState previousState = READY;
 
 uint8_t readMask() {
   uint8_t mask = 0;
@@ -121,14 +126,14 @@ class BrailleCharacteristicCallbacks : public BLECharacteristicCallbacks
      if (value.length() == 1)
      {
       uint8_t command = static_cast<uint8_t>(value[0]);
-      if(command == 0x01)
+      if(command == ANSWER_CORRECT)
       {
-        receivedCommand.store(0x01);
+        receivedCommand.store(ANSWER_CORRECT);
         Serial.println("Correct!");
       }
-      else if(command == 0x02)
+      else if(command == ANSWER_INCORRECT)
       {
-        receivedCommand.store(0x02);
+        receivedCommand.store(ANSWER_INCORRECT);
         Serial.println("Incorrect!");
       }
       else
@@ -140,7 +145,9 @@ class BrailleCharacteristicCallbacks : public BLECharacteristicCallbacks
   }
 };
 
-void setup() {
+
+void setup() 
+{
   Serial.begin(115200);
   BLEDevice::init("BrailleLearner");
 
@@ -149,8 +156,10 @@ void setup() {
   maskCharacteristic = pService->createCharacteristic(MASK_CHARACTERISTIC_UUID, BLECharacteristic::PROPERTY_NOTIFY);
   maskCharacteristic->addDescriptor(new BLE2902());
   controlCharacteristic = pService->createCharacteristic(CONTROL_CHARACTERISTIC_UUID, BLECharacteristic::PROPERTY_WRITE);
-  pServer->setCallbacks(new BrailleServiceCallbacks());
   controlCharacteristic->setCallbacks(new BrailleCharacteristicCallbacks());
+  stateCharacteristic = pService->createCharacteristic(STATE_CHARACTERISTIC_UUID, BLECharacteristic::PROPERTY_NOTIFY | BLECharacteristic::PROPERTY_READ);
+  stateCharacteristic->addDescriptor(new BLE2902());
+  pServer->setCallbacks(new BrailleServiceCallbacks());
   pService->start();
 
   BLEAdvertising *pAdvertising = BLEDevice::getAdvertising();
@@ -177,6 +186,14 @@ void setup() {
   {
     Serial.println("READY: raise dots for a letter, then press V.");
   }
+  if (state == READY)
+  {
+    stateCharacteristic->setValue(&READY_STATE_MSG, 1);
+  }
+  else if (state == WAITING_DOTS_DOWN)
+  {
+    stateCharacteristic->setValue(&RESET_STATE_MSG, 1);
+  }
 }
 
 void loop() 
@@ -200,7 +217,7 @@ void loop()
   }
 
   bool submitPressed = updatePin(submitButton, now);
-  bool resetPressed  = updatePin(resetButton, now)  && resetButton.stableState == BUTTON_PRESSED;
+  bool resetPressed  = updatePin(resetButton, now);
   
   if(disconnectRequested.exchange(false))
   {
@@ -210,7 +227,6 @@ void loop()
       state = WAITING_DOTS_DOWN;
     }
   }
-
 
   switch (state) 
   {
@@ -244,15 +260,15 @@ void loop()
     case WAITING_ANSWER:
     {
       uint8_t command = receivedCommand.exchange(0x00);
-      if(command == 0x01)
+      if(command == ANSWER_CORRECT)
       {
         Serial.println("Correct!");
       }
-      else if (command == 0x02)
+      else if (command == ANSWER_INCORRECT)
       {
         Serial.println("Incorrect!");
       }
-      if (command == 0x01 || command == 0x02)
+      if (command == ANSWER_CORRECT || command == ANSWER_INCORRECT)
       {
         state = WAITING_DOTS_DOWN;
       }
@@ -270,5 +286,28 @@ void loop()
         state = READY;
       }
       break;
+  }
+
+  if(previousState != state)
+  {
+    if(state == WAITING_DOTS_DOWN)
+    {
+      stateCharacteristic->setValue(&RESET_STATE_MSG, 1);
+      
+      if(deviceConnected.load() == true)
+      {
+        stateCharacteristic->notify();
+      }
+    }
+    else if(state == READY)
+    {
+      stateCharacteristic->setValue(&READY_STATE_MSG, 1);
+
+      if(deviceConnected.load() == true)
+      {
+        stateCharacteristic->notify();
+      }
+    }
+   previousState = state;
   }
 }
