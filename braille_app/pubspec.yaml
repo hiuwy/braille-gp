@@ -63,6 +63,7 @@ flutter:
 
   assets:
     - assets/braille_words_100.csv
+    - assets/braille_sentences.csv
     - assets/tts/
     - assets/tts/espeak-ng-data/
     - assets/tts/espeak-ng-data/lang/

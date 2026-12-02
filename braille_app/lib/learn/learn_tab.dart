@@ -79,6 +79,7 @@ class LearnTab extends StatefulWidget {
 class _LearnTabState extends State<LearnTab> {
   static const List<String> difficultyNames = ['easy', 'medium', 'hard'];
   static const List<int> wordAmountOptions = [1, 3, 5, 7];
+  static const List<String> modeNames = ['words', 'sentence'];
 
   bool awaitingFinishConfirmation = false;
 
@@ -102,6 +103,7 @@ class _LearnTabState extends State<LearnTab> {
 
   int difficulty = 0; // 0 = easy, 1 = medium, 2 = hard
   int wordAmount = 1; // default select for word amount
+  bool sentenceMode = false; // false = random words, true = one full sentence
   bool setupConfirmed = false;
   bool exerciseFinished = false;
 
@@ -188,31 +190,41 @@ class _LearnTabState extends State<LearnTab> {
     awaitingFinishConfirmation = false;
 
     String csvData = await rootBundle.loadString(
-      'assets/braille_words_100.csv',
+      sentenceMode
+          ? 'assets/braille_sentences.csv'
+          : 'assets/braille_words_100.csv',
     );
 
-    List<String> chosenWords = csvData
+    // Lowercase, then keep only letters and single spaces: the exercise only knows a-z,
+    // so punctuation or digits in the file would otherwise get it stuck.
+    List<String> lines = csvData
         .split(RegExp(r'\r?\n'))
-        .map((word) => word.trim())
-        .where((word) => word.isNotEmpty)
+        .map((line) => line
+            .toLowerCase()
+            .replaceAll(RegExp(r'[^a-z\s]'), '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim())
+        .where((line) => line.isNotEmpty)
         .toList();
 
-    if (chosenWords.length < wordAmount) {
-      debugPrint("Not enough words in the CSV file.");
+    final int linesNeeded = sentenceMode ? 1 : wordAmount;
+
+    if (lines.length < linesNeeded) {
+      debugPrint("Not enough entries in the CSV file.");
       return;
     }
 
-    List<String> randomWords = [];
+    List<String> chosenLines = [];
 
-    for (int i = 0; i < wordAmount; i++) {
-      int randomIndex = random.nextInt(chosenWords.length);
-      randomWords.add(chosenWords.removeAt(randomIndex));
+    for (int i = 0; i < linesNeeded; i++) {
+      int randomIndex = random.nextInt(lines.length);
+      chosenLines.add(lines.removeAt(randomIndex));
     }
 
     if (!mounted) return;
 
     setState(() {
-      randomisedText = randomWords.join(' ');
+      randomisedText = chosenLines.join(' ');
       currentLetterIndex = 0;
       exerciseFinished = false;
       points = 0;
@@ -531,6 +543,38 @@ class _LearnTabState extends State<LearnTab> {
     return TextDecoration.none;
   }
 
+  List<Widget> _buildConfigRows() {
+    return [
+      ConfigRow(
+        label: 'difficulty',
+        options: difficultyNames,
+        selected: difficulty,
+        onSelected: (i) => setState(() => difficulty = i),
+      ),
+      const SizedBox(height: 16),
+      ConfigRow(
+        label: 'mode',
+        options: modeNames,
+        selected: sentenceMode ? 1 : 0,
+        onSelected: (i) => setState(() => sentenceMode = i == 1),
+      ),
+      // Word count only applies to random-word mode.
+      if (!sentenceMode) ...[
+        const SizedBox(height: 16),
+        ConfigRow(
+          label: 'words',
+          options: [
+            for (final count in wordAmountOptions) '$count',
+          ],
+          selected: wordAmountOptions.indexOf(wordAmount),
+          onSelected: (i) => setState(
+            () => wordAmount = wordAmountOptions[i],
+          ),
+        ),
+      ],
+    ];
+  }
+
   Widget _buildResultsContent(ColorScheme scheme, BoxConstraints constraints) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -568,23 +612,7 @@ class _LearnTabState extends State<LearnTab> {
                   ),
                 ),
                 const SizedBox(height: 28),
-                ConfigRow(
-                  label: 'difficulty',
-                  options: difficultyNames,
-                  selected: difficulty,
-                  onSelected: (i) => setState(() => difficulty = i),
-                ),
-                const SizedBox(height: 16),
-                ConfigRow(
-                  label: 'words',
-                  options: [
-                    for (final count in wordAmountOptions) '$count',
-                  ],
-                  selected: wordAmountOptions.indexOf(wordAmount),
-                  onSelected: (i) => setState(
-                    () => wordAmount = wordAmountOptions[i],
-                  ),
-                ),
+                ..._buildConfigRows(),
                 const SizedBox(height: 28),
                 ActionButton(
                   icon: Icons.replay,
@@ -672,7 +700,7 @@ class _LearnTabState extends State<LearnTab> {
                 children: [
                   ActionButton(
                     icon: Icons.refresh,
-                    label: 'New Words',
+                    label: sentenceMode ? 'New Sentence' : 'New Words',
                     onPressed: loadRandomWords,
                   ),
                   ActionButton(
@@ -720,23 +748,7 @@ class _LearnTabState extends State<LearnTab> {
                           style: Theme.of(context).textTheme.headlineSmall,
                         ),
                         const SizedBox(height: 20),
-                        ConfigRow(
-                          label: 'difficulty',
-                          options: difficultyNames,
-                          selected: difficulty,
-                          onSelected: (i) => setState(() => difficulty = i),
-                        ),
-                        const SizedBox(height: 16),
-                        ConfigRow(
-                          label: 'words',
-                          options: [
-                            for (final count in wordAmountOptions) '$count',
-                          ],
-                          selected: wordAmountOptions.indexOf(wordAmount),
-                          onSelected: (i) => setState(
-                            () => wordAmount = wordAmountOptions[i],
-                          ),
-                        ),
+                        ..._buildConfigRows(),
                         const SizedBox(height: 28),
                         Wrap(
                           alignment: WrapAlignment.center,
