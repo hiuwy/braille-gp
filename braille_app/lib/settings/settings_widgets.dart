@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:braille_app/core/app_theme.dart';
+
 List<Widget> dividedTiles(BuildContext context, List<Widget> tiles) {
   final faint =
       Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.12);
@@ -38,19 +40,27 @@ class SettingsMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, size: 32),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          leading: Icon(icon, size: 32, color: scheme.primary),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: monoFont,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          subtitle: Text(summary),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
         ),
-        subtitle: Text(summary),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }

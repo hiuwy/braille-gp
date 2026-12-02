@@ -1,0 +1,96 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'package:braille_app/core/app_theme.dart';
+
+class DotGrid extends StatelessWidget {
+  final Set<int> pressed;
+  final Set<int> highlighted;
+  final ValueChanged<int> onTap;
+
+  const DotGrid({
+    super.key,
+    required this.pressed,
+    this.highlighted = const {},
+    required this.onTap,
+  });
+
+  Widget _buildDot(BuildContext context, int bit) {
+    final scheme = Theme.of(context).colorScheme;
+    final number = bit.bitLength;
+    final isPressed = pressed.contains(bit);
+    final isHint = highlighted.contains(bit);
+
+    final Color fill;
+    if (isPressed) {
+      fill = scheme.primary;
+    } else if (isHint) {
+      fill = scheme.primary.withValues(alpha: 0.28);
+    } else {
+      fill = scheme.surfaceContainerHighest;
+    }
+
+    final ringColor =
+        (isHint && !isPressed) ? scheme.primary : Colors.transparent;
+
+    final numberColor =
+        isPressed ? scheme.onPrimary : scheme.onSurfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.all(8),
+      child: Semantics(
+        label: 'Dot $number',
+        button: true,
+        selected: isPressed,
+        onTap: () => onTap(bit),
+        excludeSemantics: true,
+        child: Material(
+          color: fill,
+          shape: CircleBorder(side: BorderSide(color: ringColor, width: 3)),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => onTap(bit),
+            child: SizedBox(
+              width: 68,
+              height: 68,
+              child: Center(
+                child: Text(
+                  '$number',
+                  style: TextStyle(
+                    fontFamily: monoFont,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: numberColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Column(
+          children: [
+            _buildDot(context, 1),
+            _buildDot(context, 2),
+            _buildDot(context, 4),
+          ],
+        ),
+        Column(
+          children: [
+            _buildDot(context, 8),
+            _buildDot(context, 16),
+            _buildDot(context, 32),
+          ],
+        ),
+      ],
+    );
+  }
+}

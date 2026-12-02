@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
-import "../core/TTS.dart";
-import "../core/bluetooth.dart";
+import 'package:braille_app/core/tts.dart';
+import 'package:braille_app/core/app_theme.dart';
+import 'package:braille_app/core/bluetooth.dart';
+import 'package:braille_app/core/settings_scope.dart';
+import 'package:braille_app/shared/action_button.dart';
+import 'package:braille_app/shared/config_row.dart';
+import 'package:braille_app/shared/dot_grid.dart';
 
 class BrailleAlphabet {
   static const List<int> binaryLetterSums = [
@@ -36,9 +41,9 @@ class BrailleAlphabet {
   }
 
   static const List<String> spokenNames = [
-    "eigh", "bee", "see", "dee", "ee", "ef", "jee", "aitch", "eye", "jay",
-    "kay", "ell", "em", "en", "oh", "pee", "cue", "ar", "ess", "tee",
-    "yoo", "vee", "double yoo", "ex", "why", "zee",
+    "ay", "bee", "see", "dee", "ee", "eff", "jee", "aitch", "eye", "jay",
+    "kay", "el", "em", "en", "oh", "pee", "cue", "are", "ess", "tee",
+    "you", "vee", "double you", "ex", "why", "zee",
   ];
 
   static String spokenLetter(String letter) {
@@ -47,6 +52,18 @@ class BrailleAlphabet {
     if (index < 0 || index >= spokenNames.length) return letter;
     return spokenNames[index];
   }
+}
+
+class _DifficultyConfig {
+  final int perLetter;
+  final int cleanWordMultiplier;
+  final int cleanExerciseMultiplier;
+
+  const _DifficultyConfig({
+    required this.perLetter,
+    required this.cleanWordMultiplier,
+    required this.cleanExerciseMultiplier,
+  });
 }
 
 class LearnTab extends StatefulWidget {
@@ -60,23 +77,78 @@ class LearnTab extends StatefulWidget {
 }
 
 class _LearnTabState extends State<LearnTab> {
+  static const List<String> difficultyNames = ['easy', 'medium', 'hard'];
+  static const List<int> wordAmountOptions = [3, 5, 7];
+
+  bool awaitingFinishConfirmation = false;
+
+  static const List<_DifficultyConfig> _difficultyConfigs = [
+    _DifficultyConfig(
+      perLetter: 100,
+      cleanWordMultiplier: 25,
+      cleanExerciseMultiplier: 100,
+    ),
+    _DifficultyConfig(
+      perLetter: 150,
+      cleanWordMultiplier: 35,
+      cleanExerciseMultiplier: 125,
+    ),
+    _DifficultyConfig(
+      perLetter: 200,
+      cleanWordMultiplier: 50,
+      cleanExerciseMultiplier: 200,
+    ),
+  ];
+
+  int difficulty = 0; // 0 = easy, 1 = medium, 2 = hard
+  int wordAmount = 5;
+  bool setupConfirmed = false;
+  bool exerciseFinished = false;
+
+  int points = 0;
+  int wpm = 0;
+  int _correctLettersTyped = 0;
+  DateTime? _exerciseStartTime;
+  final Set<int> _awardedCleanWords = {};
+
   StreamSubscription<int>? pressSubscription;
 
   Set<int> pressedButtons = {};
   Set<int> correctButtons = {};
 
-  int wordAmount = 5;
   int currentLetterIndex = 0;
   String randomisedText = "";
 
-  Map<int, Color> letterColors = {};
+  Map<int, bool> answerResults = {};
   Random random = Random();
+
+  bool get _canPlay => widget.isActive && setupConfirmed && !exerciseFinished;
+
+  _DifficultyConfig get _currentConfig => _difficultyConfigs[difficulty];
+
+  bool get _isSpeechEnabled {
+    try {
+      return SettingsScope.of(context).speechEnabled;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  void _speak(String message) {
+    if (_isSpeechEnabled) {
+      textToSpeech(message);
+    }
+  }
+
+  int get _finalScore {
+    final effectiveWpm = wpm > 0 ? wpm : 1;
+    return points * effectiveWpm;
+  }
 
   @override
   void initState() {
     super.initState();
 
-    loadRandomWords();
     pressSubscription = widget.device.onPress.listen(submitBrailleButtons);
   }
 
@@ -86,9 +158,34 @@ class _LearnTabState extends State<LearnTab> {
     super.dispose();
   }
 
+  Future<void> startExercise() async {
+    setState(() {
+      setupConfirmed = true;
+      exerciseFinished = false;
+    });
+    await loadRandomWords();
+  }
+
+  void openSetupOverlay() {
+    setState(() {
+      setupConfirmed = false;
+      pressedButtons.clear();
+      correctButtons.clear();
+    });
+  }
+
+  void closeSetupOverlay() {
+    setState(() {
+      setupConfirmed = true;
+      if (difficulty == 0 && !exerciseFinished) {
+        displayCorrectButtons();
+      }
+    });
+  }
+
   Future<void> loadRandomWords() async {
     String csvData = await rootBundle.loadString(
-      'assets/braille_words_100.csv'
+      'assets/braille_words_100.csv',
     );
 
     List<String> chosenWords = csvData
@@ -114,20 +211,116 @@ class _LearnTabState extends State<LearnTab> {
     setState(() {
       randomisedText = randomWords.join(' ');
       currentLetterIndex = 0;
-      letterColors.clear();
+      exerciseFinished = false;
+      points = 0;
+      wpm = 0;
+      _correctLettersTyped = 0;
+      _exerciseStartTime = DateTime.now();
+      _awardedCleanWords.clear();
+      answerResults.clear();
       pressedButtons.clear();
       correctButtons.clear();
+
+      if (difficulty == 0) {
+        displayCorrectButtons();
+      }
     });
 
-    if (randomisedText.isNotEmpty) {
-      textToSpeech(
-        "letter, ${BrailleAlphabet.spokenLetter(randomisedText[0])}",
-      );
+    if (setupConfirmed && randomisedText.isNotEmpty) {
+      _speak("letter ${BrailleAlphabet.spokenLetter(randomisedText[0])}");
     }
   }
 
+  void _updateWpm() {
+    final startTime = _exerciseStartTime;
+    if (startTime == null) return;
+
+    final elapsedSeconds =
+        DateTime.now().difference(startTime).inMilliseconds / 1000.0;
+    if (elapsedSeconds <= 0) return;
+
+    final minutes = elapsedSeconds / 60.0;
+    final wordsTyped = _correctLettersTyped / 5.0;
+    wpm = (wordsTyped / minutes).round();
+  }
+
+  void _checkAndAwardCleanWords() {
+    if (randomisedText.isEmpty) return;
+
+    int start = 0;
+    int wordIdx = 0;
+
+    while (start < randomisedText.length) {
+      int end = randomisedText.indexOf(' ', start);
+      if (end == -1) end = randomisedText.length;
+
+      if (end > start) {
+        bool allLettersAnswered = true;
+        bool allLettersCorrect = true;
+
+        for (int i = start; i < end; i++) {
+          final res = answerResults[i];
+          if (res == null) {
+            allLettersAnswered = false;
+            break;
+          }
+          if (!res) {
+            allLettersCorrect = false;
+          }
+        }
+
+        if (allLettersAnswered &&
+            allLettersCorrect &&
+            !_awardedCleanWords.contains(wordIdx)) {
+          _awardedCleanWords.add(wordIdx);
+          final letterCount = end - start;
+          points += letterCount * _currentConfig.cleanWordMultiplier;
+        }
+      }
+
+      wordIdx++;
+      start = end + 1;
+    }
+  }
+
+  int _totalWordCount() {
+    if (randomisedText.trim().isEmpty) return 0;
+    return randomisedText
+        .trim()
+        .split(RegExp(r'\s+'))
+        .length;
+  }
+
+  bool _isEntireExerciseClean() {
+    for (int i = 0; i < randomisedText.length; i++) {
+      if (randomisedText[i] == ' ') continue;
+      if (answerResults[i] != true) return false;
+    }
+    return true;
+  }
+
   Future<void> submitBrailleButtons([int? receivedInteger]) async {
-    if (!widget.isActive) return; // ignore presses meant for another tab
+    if (!_canPlay) return;
+
+    if (awaitingFinishConfirmation) {
+      setState(() {
+        awaitingFinishConfirmation = false;
+        exerciseFinished = true;
+        awaitingFinishConfirmation = false;
+
+        if (_isEntireExerciseClean()) {
+          points +=
+              _totalWordCount() * _currentConfig.cleanExerciseMultiplier;
+        }
+      });
+
+      _speak(
+        "Exercise completed! Score $_finalScore, "
+        "$wpm words per minute.",
+      );
+
+      return;
+    }
 
     if (currentLetterIndex >= randomisedText.length) {
       debugPrint("Exercise finished");
@@ -145,10 +338,11 @@ class _LearnTabState extends State<LearnTab> {
       return;
     }
 
-    int submittedButtonBinary = receivedInteger ?? pressedButtons.fold<int>(
-      0,
-      (sum, dot) => sum + dot,
-    );
+    int submittedButtonBinary = receivedInteger ??
+        pressedButtons.fold<int>(
+          0,
+          (sum, dot) => sum + dot,
+        );
 
     bool isCorrect =
         submittedButtonBinary ==
@@ -156,9 +350,17 @@ class _LearnTabState extends State<LearnTab> {
 
     if (!mounted) return;
 
+    bool completedNow = false;
+
     setState(() {
-      letterColors[currentLetterIndex] =
-          isCorrect ? Colors.grey : Colors.red;
+      answerResults[currentLetterIndex] = isCorrect;
+
+      if (isCorrect) {
+        points += _currentConfig.perLetter;
+        _correctLettersTyped++;
+      }
+
+      _checkAndAwardCleanWords();
 
       currentLetterIndex++;
 
@@ -169,29 +371,45 @@ class _LearnTabState extends State<LearnTab> {
           randomisedText[currentLetterIndex] == ' ') {
         currentLetterIndex++;
       }
+
+      completedNow = currentLetterIndex >= randomisedText.length;
+
+      if (completedNow) {
+        // Do not finish the exercise yet.
+        // Wait for the player to press Submit again.
+        awaitingFinishConfirmation = true;
+      } else if (difficulty == 0) {
+        displayCorrectButtons();
+      }
+
+      _updateWpm();
     });
 
     final feedback = isCorrect ? "Correct" : "Wrong";
 
-    if (currentLetterIndex < randomisedText.length) {
-      textToSpeech(
-        "$feedback. Next, letter, "
-        "${BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex])}",
+    if (completedNow) {
+      _speak(
+        "$feedback. All letters answered. "
+        "Press Submit again to finish the exercise.",
       );
     } else {
-      textToSpeech("$feedback. Exercise completed!");
+      _speak(
+        "$feedback. Next, letter "
+        "${BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex])}",
+      );
     }
 
     if (receivedInteger != null) {
       await widget.device.sendBrailleResult(isCorrect);
     }
-
-    if (currentLetterIndex >= randomisedText.length) {
-      debugPrint("Exercise completed!");
-    }
   }
 
   void displayCorrectButtons() {
+    if (difficulty == 2) {
+      correctButtons.clear();
+      return;
+    }
+
     if (currentLetterIndex >= randomisedText.length) return;
 
     int nextletterIndex =
@@ -214,134 +432,337 @@ class _LearnTabState extends State<LearnTab> {
     }
   }
 
+  void toggleDot(int dotBinaryValue) {
+    if (!_canPlay) return;
+
+    setState(() {
+      if (pressedButtons.contains(dotBinaryValue)) {
+        pressedButtons.remove(dotBinaryValue);
+      } else {
+        pressedButtons.add(dotBinaryValue);
+      }
+    });
+  }
+
+  void goBackOneLetter() {
+    if (!_canPlay) return;
+
+    String? spokenTarget;
+
+    setState(() {
+      if (currentLetterIndex > 0) {
+        currentLetterIndex--;
+
+        while (currentLetterIndex > 0 &&
+            randomisedText[currentLetterIndex] == ' ') {
+          currentLetterIndex--;
+        }
+
+        if (answerResults[currentLetterIndex] == true) {
+          points = max(0, points - _currentConfig.perLetter);
+          _correctLettersTyped = max(0, _correctLettersTyped - 1);
+        }
+        answerResults.remove(currentLetterIndex);
+
+        if (difficulty == 0 || difficulty == 1) {
+          displayCorrectButtons();
+        } else {
+          correctButtons.clear();
+        }
+
+        if (currentLetterIndex < randomisedText.length) {
+          spokenTarget =
+              BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex]);
+        }
+      }
+
+      pressedButtons.clear();
+    });
+
+    if (spokenTarget != null) {
+      _speak("Backspace. Letter $spokenTarget");
+    }
+  }
+
+  Color _letterColor(ColorScheme scheme, int index) {
+    final result = answerResults[index];
+
+    if (result == null) {
+      return index == currentLetterIndex
+          ? scheme.onSurface
+          : scheme.onSurfaceVariant;
+    }
+
+    return result ? scheme.onSurface : scheme.error;
+  }
+
+  TextDecoration _letterDecoration(int index) {
+    if (index == currentLetterIndex) return TextDecoration.underline;
+    if (answerResults[index] == false) return TextDecoration.lineThrough;
+    return TextDecoration.none;
+  }
+
+  Widget _buildResultsContent(ColorScheme scheme, BoxConstraints constraints) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: max(0.0, constraints.maxHeight - 48),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Exercise Complete',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Score: $_finalScore',
+                  style: TextStyle(
+                    fontFamily: monoFont,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Words per minute: $wpm',
+                  style: TextStyle(
+                    fontFamily: monoFont,
+                    fontSize: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                ConfigRow(
+                  label: 'difficulty',
+                  options: difficultyNames,
+                  selected: difficulty,
+                  onSelected: (i) => setState(() => difficulty = i),
+                ),
+                const SizedBox(height: 16),
+                ConfigRow(
+                  label: 'words',
+                  options: [
+                    for (final count in wordAmountOptions) '$count',
+                  ],
+                  selected: wordAmountOptions.indexOf(wordAmount),
+                  onSelected: (i) => setState(
+                    () => wordAmount = wordAmountOptions[i],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                ActionButton(
+                  icon: Icons.replay,
+                  label: 'Play Again',
+                  primary: true,
+                  onPressed: loadRandomWords,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGameContent(ColorScheme scheme, BoxConstraints constraints) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: max(0.0, constraints.maxHeight - 48),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: List.generate(randomisedText.length, (index) {
+                    return TextSpan(
+                      text: randomisedText[index],
+                      style: TextStyle(
+                        fontFamily: monoFont,
+                        fontSize: 32,
+                        fontWeight: FontWeight.w500,
+                        height: 1.5,
+                        color: _letterColor(scheme, index),
+                        decoration: _letterDecoration(index),
+                        decorationColor: index == currentLetterIndex
+                            ? scheme.primary
+                            : scheme.error,
+                        decorationThickness: 3,
+                      ),
+                    );
+                  }),
+                ),
+                textAlign: TextAlign.center,
+              ),
+
+              const SizedBox(height: 32),
+
+              DotGrid(
+                pressed: pressedButtons,
+                highlighted: correctButtons,
+                onTap: toggleDot,
+              ),
+
+              const SizedBox(height: 32),
+
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  ActionButton(
+                    icon: Icons.check,
+                    label: 'Submit',
+                    primary: true,
+                    onPressed: () => submitBrailleButtons(),
+                  ),
+                  ActionButton(
+                    icon: Icons.backspace_outlined,
+                    label: 'Backspace',
+                    onPressed: goBackOneLetter,
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  ActionButton(
+                    icon: Icons.refresh,
+                    label: 'New Exercise',
+                    onPressed: loadRandomWords,
+                  ),
+                  ActionButton(
+                    icon: Icons.tune,
+                    label: 'Change Setup',
+                    onPressed: openSetupOverlay,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSetupOverlay(ColorScheme scheme) {
+    return Stack(
+      children: [
+        ModalBarrier(
+          dismissible: false,
+          color: scheme.scrim.withValues(alpha: 0.65),
+        ),
+        Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: 'Exercise setup',
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Material(
+                  color: scheme.surfaceContainerHigh,
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Choose Setup',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 20),
+                        ConfigRow(
+                          label: 'difficulty',
+                          options: difficultyNames,
+                          selected: difficulty,
+                          onSelected: (i) => setState(() => difficulty = i),
+                        ),
+                        const SizedBox(height: 16),
+                        ConfigRow(
+                          label: 'words',
+                          options: [
+                            for (final count in wordAmountOptions) '$count',
+                          ],
+                          selected: wordAmountOptions.indexOf(wordAmount),
+                          onSelected: (i) => setState(
+                            () => wordAmount = wordAmountOptions[i],
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            ActionButton(
+                              icon: Icons.play_arrow,
+                              label: 'Start',
+                              primary: true,
+                              onPressed: startExercise,
+                            ),
+                            ActionButton(
+                              icon: Icons.close,
+                              label: 'Close',
+                              onPressed: closeSetupOverlay,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textColor = Theme.of(context).colorScheme.onSurface;
+    final scheme = Theme.of(context).colorScheme;
 
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final Widget activeBody = exerciseFinished
+              ? _buildResultsContent(scheme, constraints)
+              : _buildGameContent(scheme, constraints);
+
+          return Stack(
             children: [
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    children: List.generate(randomisedText.length, (index) {
-                      return TextSpan(
-                        text: randomisedText[index],
-                        style: TextStyle(
-                          decoration: index == currentLetterIndex
-                              ? TextDecoration.underline
-                              : TextDecoration.none,
-                          color: letterColors[index] ?? textColor,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      );
-                    }),
-                  ),
-                  textAlign: TextAlign.center,
+              AbsorbPointer(
+                absorbing: !setupConfirmed,
+                child: ExcludeSemantics(
+                  excluding: !setupConfirmed,
+                  child: activeBody,
                 ),
               ),
+              if (!setupConfirmed) _buildSetupOverlay(scheme),
             ],
-          ),
-
-          const SizedBox(height: 35),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (int col = 0; col < 2; col++)
-                Column(
-                  children: [
-                    for (int row = 0; row < 3; row++)
-                      SizedBox(
-                        width: 70,
-                        height: 70,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: pressedButtons.contains(
-                              1 << (col * 3 + row)
-                            )
-                                ? Colors.blue
-                                : correctButtons.contains(
-                                    1 << (col * 3 + row)
-                                  )
-                                    ? const Color.fromARGB(
-                                        255, 168, 189, 198
-                                      )
-                                    : Colors.grey,
-                          ),
-                          onPressed: () {
-                            int dotBinaryValue = 1 << (col * 3 + row);
-
-                            setState(() {
-                              if (pressedButtons.contains(dotBinaryValue)) {
-                                pressedButtons.remove(dotBinaryValue);
-                              } else {
-                                pressedButtons.add(dotBinaryValue);
-                              }
-                            });
-                          },
-                          child: Semantics(
-                            label: 'Dot ${col * 3 + row + 1}',
-                            selected: pressedButtons
-                                .contains(1 << (col * 3 + row)),
-                            child: const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-
-          const SizedBox(height: 35),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ElevatedButton(
-                onPressed: () {
-                  submitBrailleButtons();
-                },
-                child: const Text("SUBMIT"),
-              ),
-
-              const SizedBox(width: 10),
-
-              ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    if (currentLetterIndex > 0) {
-                      currentLetterIndex--;
-
-                      while (currentLetterIndex > 0 &&
-                          randomisedText[currentLetterIndex] == ' ') {
-                        currentLetterIndex--;
-                      }
-
-                      letterColors.remove(currentLetterIndex);
-                      displayCorrectButtons();
-                    }
-
-                    pressedButtons.clear();
-                  });
-                },
-                child: const Text("BACKSPACE"),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          ElevatedButton(
-            onPressed: loadRandomWords,
-            child: const Text("NEW EXERCISE"),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

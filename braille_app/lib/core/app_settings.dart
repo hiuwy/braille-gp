@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:braille_app/core/TTS.dart';
+
+import 'package:braille_app/core/tts.dart';
 
 enum ColorMode { none, protanopia, deuteranopia, tritanopia, inverted, grayscale }
 
@@ -8,6 +9,9 @@ enum DensityOption { standard, comfortable, compact }
 enum DirectionOption { auto, ltr, rtl }
 
 class AppSettings extends ChangeNotifier {
+  AppSettings() {
+    _applySpeech();
+  }
   ThemeMode _themeMode = ThemeMode.light;
   ThemeMode get themeMode => _themeMode;
   set themeMode(ThemeMode value) {
@@ -26,6 +30,13 @@ class AppSettings extends ChangeNotifier {
   bool get boldText => _boldText;
   set boldText(bool value) {
     _boldText = value;
+    notifyListeners();
+  }
+
+  bool _iconButtons = true;
+  bool get iconButtons => _iconButtons;
+  set iconButtons(bool value) {
+    _iconButtons = value;
     notifyListeners();
   }
 

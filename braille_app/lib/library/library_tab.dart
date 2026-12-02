@@ -1,16 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import "alphabet_game.dart";
-import "braille_alphabet_page.dart";
-import "../core/bluetooth.dart";
+import 'package:braille_app/core/app_theme.dart';
+import 'package:braille_app/core/bluetooth.dart';
+import 'package:braille_app/library/alphabet_game.dart';
+import 'package:braille_app/library/braille_alphabet_page.dart';
 
 class LibraryTab extends StatelessWidget {
   final BrailleDevice device;
 
   const LibraryTab({super.key, required this.device});
 
-  // Opens a page on top of the whole screen. The back arrow in its
-  // AppBar brings the user back here.
   void _open(BuildContext context, Widget page) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => page),
@@ -26,15 +25,17 @@ class LibraryTab extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _LibraryButton(
+          _LibraryCard(
             icon: Icons.grid_view,
-            label: 'Braille alphabet',
-            onPressed: () => _open(context, const BrailleAlphabetPage()),
+            title: 'Braille',
+            description: 'All 26 letters, tap to hear',
+            onTap: () => _open(context, const BrailleAlphabetPage()),
           ),
-          _LibraryButton(
+          _LibraryCard(
             icon: Icons.abc,
-            label: 'Practice letters',
-            onPressed: () => _open(context, AlphabetGamePage(device: device)),
+            title: 'Alphabet',
+            description: 'Practise letters in a round',
+            onTap: () => _open(context, AlphabetGamePage(device: device)),
           ),
         ],
       ),
@@ -42,30 +43,41 @@ class LibraryTab extends StatelessWidget {
   }
 }
 
-class _LibraryButton extends StatelessWidget {
+class _LibraryCard extends StatelessWidget {
   final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
+  final String title;
+  final String description;
+  final VoidCallback onTap;
 
-  const _LibraryButton({
+  const _LibraryCard({
     required this.icon,
-    required this.label,
-    required this.onPressed,
+    required this.title,
+    required this.description,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ElevatedButton.icon(
-        style: ElevatedButton.styleFrom(
-          minimumSize: const Size.fromHeight(64),
-        ),
-        onPressed: onPressed,
-        icon: Icon(icon, size: 28),
-        label: Text(
-          label,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      child: Card(
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          leading: Icon(icon, size: 36, color: scheme.primary),
+          title: Text(
+            title,
+            style: const TextStyle(
+              fontFamily: monoFont,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          subtitle: Text(description),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
         ),
       ),
     );
