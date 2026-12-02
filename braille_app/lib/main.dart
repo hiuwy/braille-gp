@@ -13,7 +13,15 @@ import 'package:braille_app/learn/learn_tab.dart';
 import 'package:braille_app/library/library_tab.dart';
 import 'package:braille_app/settings/settings_tab.dart';
 
-void main() {
+import 'package:flutter/services.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
+
   runAppWithCrashLogging(const MyApp());
 }
 

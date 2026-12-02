@@ -78,7 +78,7 @@ class LearnTab extends StatefulWidget {
 
 class _LearnTabState extends State<LearnTab> {
   static const List<String> difficultyNames = ['easy', 'medium', 'hard'];
-  static const List<int> wordAmountOptions = [3, 5, 7];
+  static const List<int> wordAmountOptions = [1, 3, 5, 7];
 
   bool awaitingFinishConfirmation = false;
 
@@ -101,7 +101,7 @@ class _LearnTabState extends State<LearnTab> {
   ];
 
   int difficulty = 0; // 0 = easy, 1 = medium, 2 = hard
-  int wordAmount = 5;
+  int wordAmount = 1; // default select for word amount
   bool setupConfirmed = false;
   bool exerciseFinished = false;
 
@@ -184,6 +184,9 @@ class _LearnTabState extends State<LearnTab> {
   }
 
   Future<void> loadRandomWords() async {
+    exerciseFinished = false;
+    awaitingFinishConfirmation = false;
+
     String csvData = await rootBundle.loadString(
       'assets/braille_words_100.csv',
     );
@@ -299,50 +302,46 @@ class _LearnTabState extends State<LearnTab> {
     return true;
   }
 
+
+  void _finishExercise() {
+    setState(() {
+      awaitingFinishConfirmation = false;
+      exerciseFinished = true;
+
+      _checkAndAwardCleanWords();
+
+      if (_isEntireExerciseClean()) {
+        points +=
+            _totalWordCount() * _currentConfig.cleanExerciseMultiplier;
+      }
+    });
+
+    _speak(
+      "Exercise completed! Score $_finalScore, "
+      "$wpm words per minute.",
+    );
+  }
+
   Future<void> submitBrailleButtons([int? receivedInteger]) async {
     if (!_canPlay) return;
 
+    // A second Submit finishes an exercise whose last letter was wrong.
     if (awaitingFinishConfirmation) {
-      setState(() {
-        awaitingFinishConfirmation = false;
-        exerciseFinished = true;
-        awaitingFinishConfirmation = false;
-
-        if (_isEntireExerciseClean()) {
-          points +=
-              _totalWordCount() * _currentConfig.cleanExerciseMultiplier;
-        }
-      });
-
-      _speak(
-        "Exercise completed! Score $_finalScore, "
-        "$wpm words per minute.",
-      );
-
+      _finishExercise();
       return;
     }
 
-    if (currentLetterIndex >= randomisedText.length) {
-      debugPrint("Exercise finished");
-      return;
-    }
+    if (currentLetterIndex >= randomisedText.length) return;
 
     String nextLetter = randomisedText[currentLetterIndex];
 
     int nextletterIndex =
-        nextLetter.toLowerCase().codeUnitAt(0) -
-        'a'.codeUnitAt(0);
+        nextLetter.toLowerCase().codeUnitAt(0) - 'a'.codeUnitAt(0);
 
-    if (nextletterIndex < 0 || nextletterIndex >= 26) {
-      debugPrint("Invalid letter: $nextLetter");
-      return;
-    }
+    if (nextletterIndex < 0 || nextletterIndex >= 26) return;
 
     int submittedButtonBinary = receivedInteger ??
-        pressedButtons.fold<int>(
-          0,
-          (sum, dot) => sum + dot,
-        );
+        pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
 
     bool isCorrect =
         submittedButtonBinary ==
@@ -360,8 +359,6 @@ class _LearnTabState extends State<LearnTab> {
         _correctLettersTyped++;
       }
 
-      _checkAndAwardCleanWords();
-
       currentLetterIndex++;
 
       pressedButtons.clear();
@@ -374,23 +371,25 @@ class _LearnTabState extends State<LearnTab> {
 
       completedNow = currentLetterIndex >= randomisedText.length;
 
-      if (completedNow) {
-        // Do not finish the exercise yet.
-        // Wait for the player to press Submit again.
+      _updateWpm();
+
+      if (completedNow && !isCorrect) {
+        // Wrong final letter: allow another Submit or Backspace.
         awaitingFinishConfirmation = true;
-      } else if (difficulty == 0) {
+      } else if (!completedNow && difficulty == 0) {
         displayCorrectButtons();
       }
-
-      _updateWpm();
     });
 
     final feedback = isCorrect ? "Correct" : "Wrong";
 
-    if (completedNow) {
+    if (completedNow && isCorrect) {
+      // Correct final letter: finish immediately.
+      _finishExercise();
+    } else if (completedNow) {
       _speak(
-        "$feedback. All letters answered. "
-        "Press Submit again to finish the exercise.",
+        "$feedback. Press Submit again to finish, "
+        "or Backspace to correct the last letter.",
       );
     } else {
       _speak(
@@ -403,6 +402,7 @@ class _LearnTabState extends State<LearnTab> {
       await widget.device.sendBrailleResult(isCorrect);
     }
   }
+
 
   void displayCorrectButtons() {
     if (difficulty == 2) {
@@ -444,37 +444,65 @@ class _LearnTabState extends State<LearnTab> {
     });
   }
 
+
+  bool _isLetterInCleanWord(int index) {
+    if (index < 0 || index >= randomisedText.length) return false;
+    if (randomisedText[index] == ' ') return false;
+
+    int start = index;
+    int end = index;
+
+    while (start > 0 && randomisedText[start - 1] != ' ') {
+      start--;
+    }
+
+    while (end < randomisedText.length - 1 &&
+        randomisedText[end + 1] != ' ') {
+      end++;
+    }
+
+    for (int i = start; i <= end; i++) {
+      if (answerResults[i] != true) return false;
+    }
+
+    return true;
+  }
+
   void goBackOneLetter() {
-    if (!_canPlay) return;
+    if (!_canPlay || currentLetterIndex <= 0) return;
+
+    int targetIndex = currentLetterIndex - 1;
+
+    while (targetIndex > 0 && randomisedText[targetIndex] == ' ') {
+      targetIndex--;
+    }
+
+    // Easy and Medium: do not allow going back into a clean word.
+    if (difficulty != 2 && _isLetterInCleanWord(targetIndex)) {
+      return;
+    }
 
     String? spokenTarget;
 
     setState(() {
-      if (currentLetterIndex > 0) {
-        currentLetterIndex--;
+      awaitingFinishConfirmation = false;
+      currentLetterIndex = targetIndex;
 
-        while (currentLetterIndex > 0 &&
-            randomisedText[currentLetterIndex] == ' ') {
-          currentLetterIndex--;
-        }
-
-        if (answerResults[currentLetterIndex] == true) {
-          points = max(0, points - _currentConfig.perLetter);
-          _correctLettersTyped = max(0, _correctLettersTyped - 1);
-        }
-        answerResults.remove(currentLetterIndex);
-
-        if (difficulty == 0 || difficulty == 1) {
-          displayCorrectButtons();
-        } else {
-          correctButtons.clear();
-        }
-
-        if (currentLetterIndex < randomisedText.length) {
-          spokenTarget =
-              BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex]);
-        }
+      if (answerResults[currentLetterIndex] == true) {
+        points = max(0, points - _currentConfig.perLetter);
+        _correctLettersTyped = max(0, _correctLettersTyped - 1);
       }
+
+      answerResults.remove(currentLetterIndex);
+
+      if (difficulty == 0 || difficulty == 1) {
+        displayCorrectButtons();
+      } else {
+        correctButtons.clear();
+      }
+
+      spokenTarget =
+          BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex]);
 
       pressedButtons.clear();
     });
@@ -483,6 +511,7 @@ class _LearnTabState extends State<LearnTab> {
       _speak("Backspace. Letter $spokenTarget");
     }
   }
+
 
   Color _letterColor(ColorScheme scheme, int index) {
     final result = answerResults[index];
@@ -643,12 +672,12 @@ class _LearnTabState extends State<LearnTab> {
                 children: [
                   ActionButton(
                     icon: Icons.refresh,
-                    label: 'New Exercise',
+                    label: 'New Words',
                     onPressed: loadRandomWords,
                   ),
                   ActionButton(
                     icon: Icons.tune,
-                    label: 'Change Setup',
+                    label: 'Settings',
                     onPressed: openSetupOverlay,
                   ),
                 ],
@@ -665,7 +694,7 @@ class _LearnTabState extends State<LearnTab> {
       children: [
         ModalBarrier(
           dismissible: false,
-          color: scheme.scrim.withValues(alpha: 0.65),
+          color: scheme.scrim.withValues(alpha: 0),
         ),
         Semantics(
           scopesRoute: true,
