@@ -634,7 +634,7 @@ class _LearnTabState extends State<LearnTab> {
                 ],
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 32),
 
               Wrap(
                 alignment: WrapAlignment.center,
