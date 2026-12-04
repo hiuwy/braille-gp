@@ -6,34 +6,135 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'package:braille_app/core/crash_log.dart';
 
+/// What the ESP32 reports on its State characteristic.
+enum DeviceReadiness {
+  /// Not connected yet, or the State value has not been read.
+  unknown,
+
+  /// `0x03`: the device accepts another submission.
+  ready,
+
+  /// `0x04`: the user must lower all six physical dots first.
+  resetRequired,
+}
+
+/// Talks to the "BrailleLearner" ESP32 over BLE.
+///
+/// Implements the contract in `DEMO_DISPLAY/Filip_To_Jozef_Handof.md`:
+///
+/// * Mask (notify): one byte, bit 0 = dot 1 ... bit 5 = dot 6, sent on Submit.
+/// * Control (write): `0x01` correct, `0x02` incorrect (binary, not ASCII).
+/// * State (read + notify): `0x03` READY, `0x04` RESET REQUIRED.
+///
+/// Because the State value can still read `0x03` while the ESP32 is waiting
+/// for an answer, this class keeps its own answer-pending state and only
+/// accepts a new submission once the device has reported READY again after
+/// the previous answer.
 class BrailleDevice extends ChangeNotifier {
   final FlutterReactiveBle _ble = FlutterReactiveBle();
 
-  static final _esp32ServiceUUID = Uuid.parse(
-    '4fafc201-1fb5-459e-8fcc-c5c9c331914b'
+  static const String deviceName = 'BrailleLearner';
+
+  static final _serviceUuid = Uuid.parse(
+    '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
   );
 
-  static final _inputUUID = Uuid.parse(
-    'beb5483e-36e1-4688-b7f5-ea07361b26a8'
+  /// Mask characteristic: ESP32 -> app, notify.
+  static final _maskUuid = Uuid.parse('beb5483e-36e1-4688-b7f5-ea07361b26a8');
+
+  /// Control characteristic: app -> ESP32, write.
+  static final _controlUuid = Uuid.parse(
+    'a0c14c2b-ce60-4e5e-9a25-946aa608cb37',
   );
 
-  static final _outputUUID = Uuid.parse(
-    'a0c14c2b-ce60-4e5e-9a25-946aa608cb37'
-  );
+  /// State characteristic: ESP32 -> app, read + notify.
+  static final _stateUuid = Uuid.parse('22af8bd0-a53c-4bcc-a108-02e73d8b8bd5');
+
+  static const int _controlCorrect = 0x01;
+  static const int _controlIncorrect = 0x02;
+  static const int _stateReady = 0x03;
+  static const int _stateResetRequired = 0x04;
+
+  /// If no screen answers a submission in this time (for example because no
+  /// exercise is open), the device is told "incorrect" so it does not stay
+  /// stuck waiting for an answer.
+  static const Duration _answerTimeout = Duration(seconds: 4);
+
+  static const Duration _reconnectDelay = Duration(seconds: 2);
 
   String? _deviceId;
+  bool _disposed = false;
+
   bool _isConnected = false;
   bool get isConnected => _isConnected;
+
+  bool _isScanning = false;
+  bool get isScanning => _isScanning;
+
+  DeviceReadiness _readiness = DeviceReadiness.unknown;
+  DeviceReadiness get readiness => _readiness;
+
+  /// A Mask arrived and no Control answer has been written yet.
+  bool _awaitingAnswer = false;
+
+  /// An answer was written; waiting for the device to report READY again.
+  bool _answered = false;
+
+  /// True while the app is still handling the last physical submission.
+  bool get answerPending => _awaitingAnswer || _answered;
+
+  /// Whether the physical device can take another submission right now.
+  bool get canSubmit =>
+      _isConnected && _readiness == DeviceReadiness.ready && !answerPending;
+
+  /// The user has to lower all six physical dots before continuing.
+  bool get needsDotsLowered =>
+      _isConnected && _readiness == DeviceReadiness.resetRequired;
+
+  /// Short status for the UI and screen readers.
+  String get statusText {
+    if (!_isConnected) {
+      return _isScanning ? 'Searching for device' : 'Not connected';
+    }
+    if (_awaitingAnswer) return 'Connected, checking answer';
+    switch (_readiness) {
+      case DeviceReadiness.ready:
+        return _answered ? 'Connected, waiting for device' : 'Connected, ready';
+      case DeviceReadiness.resetRequired:
+        return 'Connected, lower all six dots';
+      case DeviceReadiness.unknown:
+        return 'Connected';
+    }
+  }
 
   StreamSubscription<BleStatus>? _statusSub;
   StreamSubscription<DiscoveredDevice>? _scanSubscription;
   StreamSubscription<ConnectionStateUpdate>? _connectionSubscription;
-  StreamSubscription<List<int>>? _inputSubscription;
+  StreamSubscription<List<int>>? _maskSubscription;
+  StreamSubscription<List<int>>? _stateSubscription;
+  Timer? _answerTimer;
+  Timer? _reconnectTimer;
 
   final _pressController = StreamController<int>.broadcast();
+
+  /// Dot masks submitted on the physical device. Whoever handles one must
+  /// call [sendBrailleResult] with the verdict.
   Stream<int> get onPress => _pressController.stream;
 
+  void start() {
+    _statusSub?.cancel();
+    _statusSub = _ble.statusStream.listen((status) {
+      CrashLog.log('BLE', 'BLE status: $status');
+      if (status == BleStatus.ready && !_isConnected) {
+        scanForBrailleDevice();
+      }
+    });
+  }
+
+  // 1. Scan for the BrailleLearner peripheral.
   Future<void> scanForBrailleDevice() async {
+    if (_disposed || _isConnected) return;
+
     final permissions = await [
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
@@ -41,140 +142,304 @@ class BrailleDevice extends ChangeNotifier {
 
     if (!permissions[Permission.bluetoothScan]!.isGranted ||
         !permissions[Permission.bluetoothConnect]!.isGranted) {
-      debugPrint("bluetooth permissions not granted");
+      debugPrint('bluetooth permissions not granted');
       return;
     }
 
     if (_ble.status != BleStatus.ready) {
-      debugPrint("bluetooth status: ${_ble.status}");
+      debugPrint('bluetooth status: ${_ble.status}');
       return;
     }
 
-    debugPrint("looking for BrailleLearner");
+    debugPrint('looking for $deviceName');
 
     await _scanSubscription?.cancel();
+    _setScanning(true);
 
-    _scanSubscription = _ble.scanForDevices(
-      withServices: [_esp32ServiceUUID],
-      scanMode: ScanMode.lowLatency,
-    ).listen((device) {
-      debugPrint("found device called ${device.name}");
+    _scanSubscription = _ble
+        .scanForDevices(
+          withServices: [_serviceUuid],
+          scanMode: ScanMode.lowLatency,
+        )
+        .listen(
+          (device) {
+            debugPrint('found device called ${device.name}');
 
-      if (device.name == "BrailleLearner") {
-        _scanSubscription?.cancel();
-        _deviceId = device.id;
+            if (device.name == deviceName) {
+              _scanSubscription?.cancel();
+              _scanSubscription = null;
+              _setScanning(false);
+              _deviceId = device.id;
 
-        debugPrint("BrailleLearner found");
-        connectToBrailleDevice();
-      }
-    }, onError: (error, stack) {
-      CrashLog.error("BLE", "scanning error: $error", stack);
-    });
+              debugPrint('$deviceName found');
+              connectToBrailleDevice();
+            }
+          },
+          onError: (error, stack) {
+            _setScanning(false);
+            CrashLog.error('BLE', 'scanning error: $error', stack);
+          },
+        );
   }
 
+  // 2-3. Connect and discover the service with all three characteristics.
   void connectToBrailleDevice() {
-    if (_deviceId == null) return;
+    if (_deviceId == null || _disposed) return;
 
-    debugPrint("connecting...");
+    debugPrint('connecting...');
 
+    _reconnectTimer?.cancel();
     _connectionSubscription?.cancel();
 
-    _connectionSubscription = _ble.connectToDevice(
-      id: _deviceId!,
-      servicesWithCharacteristicsToDiscover: {
-        _esp32ServiceUUID: [_inputUUID, _outputUUID],
-      },
+    _connectionSubscription = _ble
+        .connectToDevice(
+          id: _deviceId!,
+          servicesWithCharacteristicsToDiscover: {
+            _serviceUuid: [_maskUuid, _controlUuid, _stateUuid],
+          },
+          connectionTimeout: const Duration(seconds: 10),
+        )
+        .listen(
+          (update) {
+            CrashLog.log(
+              'BLE',
+              'Connection state: ${update.connectionState}'
+                  '${update.failure != null ? ' (reason: ${update.failure})' : ''}',
+            );
 
-      connectionTimeout: const Duration(seconds: 10),
-    ).listen((connectionState) {
-      CrashLog.log(
-        "BLE",
-        "Connection state: ${connectionState.connectionState}"
-        "${connectionState.failure != null ? " (reason: ${connectionState.failure})" : ""}",
-      );
+            switch (update.connectionState) {
+              case DeviceConnectionState.connected:
+                _onConnected();
+              case DeviceConnectionState.disconnected:
+                _onDisconnected();
+              case DeviceConnectionState.connecting:
+              case DeviceConnectionState.disconnecting:
+                break;
+            }
+          },
+          onError: (error, stack) {
+            CrashLog.error('BLE', 'Connection error: $error', stack);
+            _onDisconnected();
+          },
+        );
+  }
 
-      if (connectionState.connectionState ==
-        DeviceConnectionState.connected) {
-        _isConnected = true;
-        notifyListeners();
-        listenForBraille();
-      }
+  Future<void> _onConnected() async {
+    _isConnected = true;
+    _resetProtocolState();
+    notifyListeners();
 
-      if (connectionState.connectionState ==
-        DeviceConnectionState.disconnected) {
-        _inputSubscription?.cancel();
-        _inputSubscription = null;
-        _isConnected = false;
-        notifyListeners();
-      }
-    }, onError: (error, stack) {
-      CrashLog.error("BLE", "Connection error: $error", stack);
+    // 4. Subscribe to Mask and State notifications.
+    listenForBraille();
+    _listenForState();
+
+    // 5-6. Read the current State so the UI starts from the right status.
+    await _readState();
+  }
+
+  void _onDisconnected() {
+    final wasConnected = _isConnected;
+
+    _maskSubscription?.cancel();
+    _maskSubscription = null;
+    _stateSubscription?.cancel();
+    _stateSubscription = null;
+
+    _isConnected = false;
+    _resetProtocolState();
+    notifyListeners();
+
+    if (wasConnected) {
+      CrashLog.log('BLE', 'Connection lost, will reconnect');
+    }
+    _scheduleReconnect();
+  }
+
+  /// The ESP32 advertises again after a disconnection, so keep trying to
+  /// connect. Notifications are set up again in [_onConnected].
+  void _scheduleReconnect() {
+    if (_disposed || _deviceId == null) return;
+
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(_reconnectDelay, () {
+      if (!_disposed && !_isConnected) connectToBrailleDevice();
     });
   }
 
+  void _resetProtocolState() {
+    _answerTimer?.cancel();
+    _answerTimer = null;
+    _awaitingAnswer = false;
+    _answered = false;
+    _readiness = DeviceReadiness.unknown;
+  }
+
+  QualifiedCharacteristic _characteristic(Uuid id) {
+    return QualifiedCharacteristic(
+      serviceId: _serviceUuid,
+      characteristicId: id,
+      deviceId: _deviceId!,
+    );
+  }
+
+  /// Mask notifications: one byte with the raised dots.
   void listenForBraille() {
     if (_deviceId == null) return;
 
-    _inputSubscription?.cancel();
-
-    _inputSubscription = _ble.subscribeToCharacteristic(
-      QualifiedCharacteristic(
-        serviceId: _esp32ServiceUUID,
-        characteristicId: _inputUUID,
-        deviceId: _deviceId!,
-      ),
-    ).listen((data) {
-      if (data.length == 1) {
-        int receivedInteger = data[0];
-        CrashLog.log("BLE", "Received integer: $receivedInteger");
-        _pressController.add(receivedInteger);
-      }
-    }, onError: (error, stack) {
-      CrashLog.error("BLE", "Input subscription error: $error", stack);
-    });
+    _maskSubscription?.cancel();
+    _maskSubscription = _ble
+        .subscribeToCharacteristic(_characteristic(_maskUuid))
+        .listen(
+          (data) {
+            if (data.length != 1) {
+              CrashLog.log('BLE', 'Ignored mask of ${data.length} bytes');
+              return;
+            }
+            _onMask(data[0] & 0x3F);
+          },
+          onError: (error, stack) {
+            CrashLog.error('BLE', 'Mask subscription error: $error', stack);
+          },
+        );
   }
 
-  Future<void> sendBrailleResult(bool isCorrect) async {
-    final deviceId = _deviceId;
-    if (deviceId == null || !isConnected) return;
+  void _onMask(int mask) {
+    CrashLog.log('BLE', 'Received mask: $mask');
 
-    final characteristic = QualifiedCharacteristic(
-      serviceId: _esp32ServiceUUID,
-      characteristicId: _outputUUID,
-      deviceId: deviceId,
-    );
+    // Never process a second submission before the device is ready again.
+    if (answerPending) {
+      CrashLog.log('BLE', 'Ignored mask $mask: previous answer still pending');
+      return;
+    }
 
-    int command = isCorrect ? 0x01 : 0x02;
+    _awaitingAnswer = true;
+    notifyListeners();
+
+    _answerTimer?.cancel();
+    _answerTimer = Timer(_answerTimeout, () {
+      if (_awaitingAnswer) {
+        CrashLog.log('BLE', 'No screen answered mask $mask, sending incorrect');
+        sendBrailleResult(false);
+      }
+    });
+
+    _pressController.add(mask);
+  }
+
+  /// State notifications: READY or RESET REQUIRED.
+  void _listenForState() {
+    if (_deviceId == null) return;
+
+    _stateSubscription?.cancel();
+    _stateSubscription = _ble
+        .subscribeToCharacteristic(_characteristic(_stateUuid))
+        .listen(
+          _onState,
+          onError: (error, stack) {
+            CrashLog.error('BLE', 'State subscription error: $error', stack);
+          },
+        );
+  }
+
+  Future<void> _readState() async {
+    if (_deviceId == null || !_isConnected) return;
 
     try {
-      await _ble.writeCharacteristicWithResponse(
-        characteristic,
-        value: [command],
-      );
-
-      CrashLog.log("BLE", "Sent result: $isCorrect, $command");
+      final data = await _ble.readCharacteristic(_characteristic(_stateUuid));
+      _onState(data);
     } catch (error, stack) {
-      CrashLog.error("BLE", "Failed to send command: $error", stack);
+      CrashLog.error('BLE', 'Could not read state: $error', stack);
     }
+  }
+
+  void _onState(List<int> data) {
+    if (data.length != 1) return;
+
+    final value = data[0];
+    CrashLog.log('BLE', 'Device state: $value');
+
+    switch (value) {
+      case _stateReady:
+        _readiness = DeviceReadiness.ready;
+        // Only a READY after our answer finishes the previous submission.
+        // A stale READY while an answer is still being worked out does not.
+        _answered = false;
+      case _stateResetRequired:
+        _readiness = DeviceReadiness.resetRequired;
+      default:
+        CrashLog.log('BLE', 'Unknown state byte: $value');
+        return;
+    }
+
+    notifyListeners();
+  }
+
+  /// Writes the verdict for the last submitted mask: `0x01` or `0x02`.
+  ///
+  /// Only the first answer to a submission is sent; later calls are ignored.
+  Future<void> sendBrailleResult(bool isCorrect) async {
+    final deviceId = _deviceId;
+    if (deviceId == null || !_isConnected) return;
+
+    if (!_awaitingAnswer) {
+      CrashLog.log('BLE', 'No submission waiting for an answer, not sending');
+      return;
+    }
+
+    _answerTimer?.cancel();
+    _answerTimer = null;
+    _awaitingAnswer = false;
+    _answered = true;
+    notifyListeners();
+
+    final command = isCorrect ? _controlCorrect : _controlIncorrect;
+
+    for (int attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await _ble.writeCharacteristicWithResponse(
+          _characteristic(_controlUuid),
+          value: [command],
+        );
+
+        CrashLog.log('BLE', 'Sent result: $isCorrect ($command)');
+        return;
+      } catch (error, stack) {
+        CrashLog.error(
+          'BLE',
+          'Failed to send result (attempt $attempt): $error',
+          stack,
+        );
+      }
+    }
+
+    // The device never got the answer; let the user submit again rather than
+    // blocking forever.
+    _answered = false;
+    notifyListeners();
+  }
+
+  void _setScanning(bool value) {
+    if (_isScanning == value) return;
+    _isScanning = value;
+    notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _answerTimer?.cancel();
+    _reconnectTimer?.cancel();
     _statusSub?.cancel();
     _scanSubscription?.cancel();
     _connectionSubscription?.cancel();
-    _inputSubscription?.cancel();
+    _maskSubscription?.cancel();
+    _stateSubscription?.cancel();
     _pressController.close();
     super.dispose();
-  }
-
-  void start() {
-    _statusSub?.cancel();
-    _statusSub = _ble.statusStream.listen((status) {
-      CrashLog.log("BLE", "BLE status: $status");
-      if (status == BleStatus.ready) {
-        scanForBrailleDevice();
-      }
-    });
   }
 }

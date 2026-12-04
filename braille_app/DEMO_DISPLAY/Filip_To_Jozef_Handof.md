@@ -153,19 +153,19 @@ The ESP32 advertises again after a disconnection. Flutter is responsible for det
 
 ## 8. Flutter Implementation Checklist
 
-- [ ] Scan for and connect to `BrailleLearner`.
-- [ ] Discover the custom service.
-- [ ] Subscribe to Mask notifications.
-- [ ] Subscribe to State notifications.
-- [ ] Read the State characteristic after connection.
-- [ ] Decode incoming Mask values as one-byte integers.
-- [ ] Compare received masks with the expected quiz answers.
-- [ ] Write `0x01` for correct or `0x02` for incorrect.
-- [ ] Handle `0x04` by requesting that the user lower all dots.
-- [ ] Handle `0x03` by allowing the next exercise when appropriate.
-- [ ] Prevent duplicate answer processing while waiting for the ESP32 to become ready.
-- [ ] Handle Bluetooth disconnection and reconnection.
-- [ ] Restore notification subscriptions after reconnecting.
+- [x] Scan for and connect to `BrailleLearner`.
+- [x] Discover the custom service.
+- [x] Subscribe to Mask notifications.
+- [x] Subscribe to State notifications.
+- [x] Read the State characteristic after connection.
+- [x] Decode incoming Mask values as one-byte integers.
+- [x] Compare received masks with the expected quiz answers.
+- [x] Write `0x01` for correct or `0x02` for incorrect.
+- [x] Handle `0x04` by requesting that the user lower all dots.
+- [x] Handle `0x03` by allowing the next exercise when appropriate.
+- [x] Prevent duplicate answer processing while waiting for the ESP32 to become ready.
+- [x] Handle Bluetooth disconnection and reconnection.
+- [x] Restore notification subscriptions after reconnecting.
 
 ## 9. Current Implementation Status
 
@@ -178,3 +178,12 @@ The earlier two-characteristic BLE prototype was successfully tested with nRF Co
 Flutter integration and end-to-end testing are also pending.
 
 The UUIDs and one-byte values documented above should be treated as the current communication contract between the ESP32 firmware and Flutter application.
+
+### Flutter side (implemented in `lib/core/bluetooth.dart`)
+
+- Connects to `BrailleLearner`, discovers all three characteristics, subscribes to Mask and State, then reads State once.
+- Keeps its own answer-pending state: a Mask is only accepted when the last State was READY *and* the previous answer has been followed by a new READY. Duplicate Masks are ignored and logged.
+- Writes `0x01` / `0x02` once per submission (one retry on a write error). If no exercise screen answers within 4 seconds (for example no game is open), `0x02` is sent so the device does not stay stuck in `WAITING_ANSWER`.
+- On `0x04` the Learn and Alphabet screens show "Lower all six dots on the device to continue" and the spoken feedback says "Lower all dots".
+- On disconnection the app clears the protocol state and reconnects every 2 seconds; notifications and the State read are set up again on each connection.
+- End-to-end testing with the real hardware is still pending.

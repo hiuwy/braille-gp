@@ -8,16 +8,34 @@ class ActionButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool primary;
 
+  /// What happens when the button is pressed, read by screen readers after
+  /// the label (for example "Checks the dots you entered").
+  final String? hint;
+
   const ActionButton({
     super.key,
     required this.icon,
     required this.label,
     required this.onPressed,
     this.primary = false,
+    this.hint,
   });
 
   @override
   Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      hint: hint,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: _buildButton(context),
+    );
+  }
+
+  Widget _buildButton(BuildContext context) {
     final useIcons = SettingsScope.of(context).iconButtons;
 
     if (useIcons) {

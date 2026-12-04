@@ -29,16 +29,20 @@ class DotGrid extends StatelessWidget {
       fill = scheme.surfaceContainerHighest;
     }
 
-    final ringColor =
-        (isHint && !isPressed) ? scheme.primary : Colors.transparent;
+    final ringColor = (isHint && !isPressed)
+        ? scheme.primary
+        : Colors.transparent;
 
-    final numberColor =
-        isPressed ? scheme.onPrimary : scheme.onSurfaceVariant;
+    final numberColor = isPressed ? scheme.onPrimary : scheme.onSurfaceVariant;
 
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Semantics(
         label: 'Dot $number',
+        value: isPressed ? 'raised' : 'lowered',
+        hint: isHint
+            ? 'This dot is part of the letter. Tap to raise or lower it'
+            : 'Tap to raise or lower this dot',
         button: true,
         selected: isPressed,
         onTap: () => onTap(bit),
@@ -72,6 +76,15 @@ class DotGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Braille cell, dots 1 to 3 on the left, 4 to 6 on the right',
+      child: _buildGrid(context),
+    );
+  }
+
+  Widget _buildGrid(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,

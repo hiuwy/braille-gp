@@ -20,37 +20,45 @@ class ConfigRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
-        runSpacing: 4,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: monoFont,
-                fontSize: 14,
-                color: scheme.onSurfaceVariant,
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label:
+          '$label options, ${options[selected.clamp(0, options.length - 1)]} selected',
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: monoFont,
+                    fontSize: 14,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
-          ),
-          for (int i = 0; i < options.length; i++)
-            _ConfigOption(
-              groupLabel: label,
-              text: options[i],
-              isSelected: i == selected,
-              onTap: () => onSelected(i),
-            ),
-        ],
+            for (int i = 0; i < options.length; i++)
+              _ConfigOption(
+                groupLabel: label,
+                text: options[i],
+                isSelected: i == selected,
+                onTap: () => onSelected(i),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -75,6 +83,7 @@ class _ConfigOption extends StatelessWidget {
 
     return Semantics(
       label: '$groupLabel $text',
+      hint: isSelected ? null : 'Tap to choose $text',
       button: true,
       selected: isSelected,
       onTap: onTap,

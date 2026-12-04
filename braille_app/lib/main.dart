@@ -8,6 +8,7 @@ import 'package:braille_app/core/app_settings.dart';
 import 'package:braille_app/core/app_theme.dart';
 import 'package:braille_app/core/bluetooth.dart';
 import 'package:braille_app/core/crash_log.dart';
+import 'package:braille_app/core/screen_reader.dart';
 import 'package:braille_app/core/settings_scope.dart';
 import 'package:braille_app/learn/learn_tab.dart';
 import 'package:braille_app/library/library_tab.dart';
@@ -18,9 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   runAppWithCrashLogging(const MyApp());
 }
@@ -42,10 +41,12 @@ class _MyAppState extends State<MyApp> {
   static const TestingToolsConfiguration _testingToolsConfig =
       TestingToolsConfiguration(enabled: false);
 
-  late final CustomSemanticsAction _previousPageAction =
-      CustomSemanticsAction(label: 'Previous page');
-  late final CustomSemanticsAction _nextPageAction =
-      CustomSemanticsAction(label: 'Next page');
+  late final CustomSemanticsAction _previousPageAction = CustomSemanticsAction(
+    label: 'Previous page',
+  );
+  late final CustomSemanticsAction _nextPageAction = CustomSemanticsAction(
+    label: 'Next page',
+  );
 
   int get _selectedIndex => _selectedIndexNotifier.value;
 
@@ -113,7 +114,10 @@ class _MyAppState extends State<MyApp> {
     HapticFeedback.selectionClick();
 
     final screenReaderOn = WidgetsBinding
-        .instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .accessibleNavigation;
 
     if (!screenReaderOn) {
       textToSpeech(_pageNames[index]);
@@ -125,112 +129,120 @@ class _MyAppState extends State<MyApp> {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          showSemanticsDebugger: settings.screenReaderMode,
-          builder: (context, child) {
-            final mediaQuery = MediaQuery.of(context);
+        return ScreenReader(
+          enabled: settings.screenReaderMode,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            showSemanticsDebugger: settings.screenReaderMode,
+            builder: (context, child) {
+              final mediaQuery = MediaQuery.of(context);
 
-            Widget app = MediaQuery(
-              data: mediaQuery.copyWith(
-                textScaler: TextScaler.linear(
-                  mediaQuery.textScaler.scale(1.0) * settings.textScale,
+              Widget app = MediaQuery(
+                data: mediaQuery.copyWith(
+                  textScaler: TextScaler.linear(
+                    mediaQuery.textScaler.scale(1.0) * settings.textScale,
+                  ),
+                  boldText: mediaQuery.boldText || settings.boldText,
                 ),
-                boldText: mediaQuery.boldText || settings.boldText,
-              ),
-              child: SettingsScope(settings: settings, child: child!),
-            );
+                child: SettingsScope(settings: settings, child: child!),
+              );
 
-            final direction = settings.textDirection;
-            if (direction != null) {
-              app = Directionality(textDirection: direction, child: app);
-            }
+              final direction = settings.textDirection;
+              if (direction != null) {
+                app = Directionality(textDirection: direction, child: app);
+              }
 
-            final filter = settings.colorFilter;
-            if (filter != null) {
-              app = ColorFiltered(colorFilter: filter, child: app);
-            }
+              final filter = settings.colorFilter;
+              if (filter != null) {
+                app = ColorFiltered(colorFilter: filter, child: app);
+              }
 
-            return AccessibilityTools(
-              testingToolsConfiguration: _testingToolsConfig,
-              child: app,
-            );
-          },
-          theme: buildAppTheme(Brightness.light, settings.visualDensity),
-          darkTheme: buildAppTheme(Brightness.dark, settings.visualDensity),
-          themeMode: settings.themeMode,
-          home: _hasSeenTutorial == null
-              ? const Scaffold(
-                body: Center(
-                  child: CircularProgressIndicator(),
-                ),
-              )
-              : !_hasSeenTutorial!
-              ? OnboardingScreen(
-                onDone: _completeTutorial,
-              )
-              : ValueListenableBuilder<int>(
-                valueListenable: _selectedIndexNotifier,
-                builder: (context, selectedIndex, _) {
-                  return Scaffold(
-                    body: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      label: 'Page ${selectedIndex + 1} of ${_pageNames.length}, '
-                        '${_pageNames[selectedIndex]}',
-                      customSemanticsActions: {
-                        _previousPageAction: () =>
-                          _goToPage(selectedIndex - 1),
-                        _nextPageAction: () =>
-                          _goToPage(selectedIndex + 1),
-                      },
-                      child: PageView(
-                        controller: _pageController,
-                        onPageChanged: _onPageChanged,
-                        children: [
-                          _KeepAlivePage(
-                            child: LibraryTab(device: device),
-                          ),
-                          _KeepAlivePage(
-                            child: LearnTab(
-                              device: device,
-                              isActive: selectedIndex == 1,
-                            ),
-                          ),
-                          _KeepAlivePage(
-                            child: SettingsTab(
-                              settings: settings,
-                              device: device,
-                            ),
-                          ),
-                        ],
+              return AccessibilityTools(
+                testingToolsConfiguration: _testingToolsConfig,
+                child: app,
+              );
+            },
+            theme: buildAppTheme(Brightness.light, settings.visualDensity),
+            darkTheme: buildAppTheme(Brightness.dark, settings.visualDensity),
+            themeMode: settings.themeMode,
+            home: _hasSeenTutorial == null
+                ? const Scaffold(
+                    body: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: 'Loading',
                       ),
                     ),
-                    bottomNavigationBar: BottomNavigationBar(
-                    currentIndex: selectedIndex,
-                    onTap: _goToPage,
-                    items: const [
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.library_books),
-                        label: 'Library',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.school),
-                        label: 'Learn',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.settings),
-                        label: 'Settings',
-                      ),
-                    ],
+                  )
+                : !_hasSeenTutorial!
+                ? OnboardingScreen(onDone: _completeTutorial)
+                : ValueListenableBuilder<int>(
+                    valueListenable: _selectedIndexNotifier,
+                    builder: (context, selectedIndex, _) {
+                      return Scaffold(
+                        body: Semantics(
+                          container: true,
+                          explicitChildNodes: true,
+                          label:
+                              'Page ${selectedIndex + 1} of ${_pageNames.length}, '
+                              '${_pageNames[selectedIndex]}',
+                          customSemanticsActions: {
+                            _previousPageAction: () =>
+                                _goToPage(selectedIndex - 1),
+                            _nextPageAction: () => _goToPage(selectedIndex + 1),
+                          },
+                          child: PageView(
+                            controller: _pageController,
+                            onPageChanged: _onPageChanged,
+                            children: [
+                              _KeepAlivePage(child: LibraryTab(device: device)),
+                              _KeepAlivePage(
+                                child: LearnTab(
+                                  device: device,
+                                  isActive: selectedIndex == 1,
+                                ),
+                              ),
+                              _KeepAlivePage(
+                                child: SettingsTab(
+                                  settings: settings,
+                                  device: device,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        bottomNavigationBar: Semantics(
+                          container: true,
+                          label: 'Main navigation',
+                          child: BottomNavigationBar(
+                            currentIndex: selectedIndex,
+                            onTap: _goToPage,
+                            items: const [
+                              BottomNavigationBarItem(
+                                icon: Icon(Icons.library_books),
+                                label: 'Library',
+                                tooltip: 'Library: braille alphabet and letter games',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: Icon(Icons.school),
+                                label: 'Learn',
+                                tooltip: 'Learn: type words and sentences in braille',
+                              ),
+                              BottomNavigationBarItem(
+                                icon: Icon(Icons.settings),
+                                label: 'Settings',
+                                tooltip: 'Settings: device, visual and speech options',
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          );
-        },
-      );
-    }
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _KeepAlivePage extends StatefulWidget {

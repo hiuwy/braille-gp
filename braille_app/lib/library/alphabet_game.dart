@@ -9,6 +9,7 @@ import 'package:braille_app/core/bluetooth.dart';
 import 'package:braille_app/learn/learn_tab.dart';
 import 'package:braille_app/shared/action_button.dart';
 import 'package:braille_app/shared/config_row.dart';
+import 'package:braille_app/shared/device_status_banner.dart';
 import 'package:braille_app/shared/dot_grid.dart';
 
 class AlphabetGamePage extends StatefulWidget {
@@ -147,11 +148,12 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
   void submit([int? received]) {
     if (!_hasActiveLetter) return;
 
-    final value = received ??
-        pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
+    final value =
+        received ?? pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
 
-    final correct =
-        value == BrailleAlphabet.getCurrentLetterCode(letterIndex);
+    final correct = value == BrailleAlphabet.getCurrentLetterCode(letterIndex);
+    // After a physical submission the device waits for its dots to go down.
+    final lowerDots = received != null ? " Lower all dots." : "";
 
     if (correct) {
       setState(() {
@@ -172,7 +174,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
       if (finished) {
         _speakResults();
       } else {
-        textToSpeech("Correct. Next, letter $spokenLetter");
+        textToSpeech("Correct.$lowerDots Next, letter $spokenLetter");
       }
     } else {
       setState(() {
@@ -183,7 +185,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
       });
 
       textToSpeech(
-        "Wrong. Letter $spokenLetter is $dotsDescription. Try again.",
+        "Wrong.$lowerDots Letter $spokenLetter is $dotsDescription. Try again.",
       );
     }
 
@@ -257,6 +259,15 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Choose how many letters to practise',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: 16),
                 ConfigRow(
                   label: 'letters',
                   options: [for (final size in roundSizes) '$size'],
@@ -267,6 +278,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 ActionButton(
                   icon: Icons.play_arrow,
                   label: 'Start',
+                  hint: 'Starts a round of $roundSize random letters',
                   primary: true,
                   onPressed: startRound,
                 ),
@@ -306,13 +318,18 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
               const SizedBox(height: 16),
 
               if (answered == 0)
-                Text(
-                  'No letters answered',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'No letters answered',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 )
               else ...[
                 Semantics(
                   liveRegion: true,
+                  label: 'Score $score out of $answered',
+                  excludeSemantics: true,
                   child: Text(
                     '$score / $answered',
                     style: TextStyle(
@@ -334,12 +351,18 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
                 const SizedBox(height: 16),
 
-                Text(
-                  missed.isEmpty
+                Semantics(
+                  label: missed.isEmpty
                       ? 'Perfect, no mistakes!'
-                      : 'Letters to practise:\n$missedNames',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                      : 'Letters to practise: ${missed.map((i) => BrailleAlphabet.spokenNames[i]).join(', ')}',
+                  excludeSemantics: true,
+                  child: Text(
+                    missed.isEmpty
+                        ? 'Perfect, no mistakes!'
+                        : 'Letters to practise:\n$missedNames',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
               ],
 
@@ -353,18 +376,21 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                   ActionButton(
                     icon: Icons.replay,
                     label: 'Play Again',
+                    hint: 'Starts a new round with $roundSize letters',
                     primary: true,
                     onPressed: startRound,
                   ),
                   ActionButton(
                     icon: Icons.tune,
                     label: 'Change Round',
+                    hint: 'Goes back to choose how many letters',
                     onPressed: changeSetup,
                   ),
                   if (missed.isNotEmpty)
                     ActionButton(
                       icon: Icons.track_changes,
                       label: 'Practice Missed',
+                      hint: 'Starts a round with only the letters you missed',
                       onPressed: () => _startNewRound(missed),
                     ),
                 ],
@@ -397,6 +423,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              DeviceStatusBanner(device: widget.device),
               Semantics(
                 label: 'Letter ${position + 1} of $total',
                 excludeSemantics: true,
@@ -414,7 +441,9 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
               const SizedBox(height: 16),
 
               Semantics(
-                label: 'Letter $letter',
+                label: revealed
+                    ? 'Type letter $spokenLetter. It is $dotsDescription'
+                    : 'Type letter $spokenLetter',
                 excludeSemantics: true,
                 child: Text(
                   letter.toUpperCase(),
@@ -459,17 +488,22 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                   ActionButton(
                     icon: Icons.check,
                     label: 'Submit',
+                    hint: 'Checks the dots you raised against the letter',
                     primary: true,
                     onPressed: submit,
                   ),
                   ActionButton(
                     icon: Icons.lightbulb_outline,
                     label: 'Hint',
+                    hint:
+                        'Shows and says the dots of this letter. '
+                        'The letter counts as missed',
                     onPressed: useHint,
                   ),
                   ActionButton(
                     icon: Icons.flag_outlined,
                     label: 'Finish',
+                    hint: 'Ends the round early and shows your score',
                     onPressed: confirmFinish,
                   ),
                 ],

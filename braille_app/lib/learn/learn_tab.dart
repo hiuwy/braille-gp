@@ -10,13 +10,37 @@ import 'package:braille_app/core/bluetooth.dart';
 import 'package:braille_app/core/settings_scope.dart';
 import 'package:braille_app/shared/action_button.dart';
 import 'package:braille_app/shared/config_row.dart';
+import 'package:braille_app/shared/device_status_banner.dart';
 import 'package:braille_app/shared/dot_grid.dart';
 
 class BrailleAlphabet {
   static const List<int> binaryLetterSums = [
-    1, 3, 9, 25, 17, 11, 27, 19, 10, 26,
-    5, 7, 13, 29, 21, 15, 31, 23, 14, 30,
-    37, 39, 58, 45, 61, 53
+    1,
+    3,
+    9,
+    25,
+    17,
+    11,
+    27,
+    19,
+    10,
+    26,
+    5,
+    7,
+    13,
+    29,
+    21,
+    15,
+    31,
+    23,
+    14,
+    30,
+    37,
+    39,
+    58,
+    45,
+    61,
+    53,
   ];
 
   static int getCurrentLetterCode(int letterCode) {
@@ -41,9 +65,32 @@ class BrailleAlphabet {
   }
 
   static const List<String> spokenNames = [
-    "ay", "bee", "see", "dee", "ee", "eff", "jee", "aitch", "eye", "jay",
-    "kay", "el", "em", "en", "oh", "pee", "cue", "are", "ess", "tee",
-    "you", "vee", "double you", "ex", "why", "zee",
+    "ay",
+    "bee",
+    "see",
+    "dee",
+    "ee",
+    "eff",
+    "jee",
+    "aitch",
+    "eye",
+    "jay",
+    "kay",
+    "el",
+    "em",
+    "en",
+    "oh",
+    "pee",
+    "cue",
+    "are",
+    "ess",
+    "tee",
+    "you",
+    "vee",
+    "double you",
+    "ex",
+    "why",
+    "zee",
   ];
 
   static String spokenLetter(String letter) {
@@ -197,11 +244,13 @@ class _LearnTabState extends State<LearnTab> {
 
     List<String> lines = csvData
         .split(RegExp(r'\r?\n'))
-        .map((line) => line
-            .toLowerCase()
-            .replaceAll(RegExp(r'[^a-z\s]'), '')
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim())
+        .map(
+          (line) => line
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z\s]'), '')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim(),
+        )
         .where((line) => line.isNotEmpty)
         .toList();
 
@@ -293,10 +342,7 @@ class _LearnTabState extends State<LearnTab> {
 
   int _totalWordCount() {
     if (randomisedText.trim().isEmpty) return 0;
-    return randomisedText
-        .trim()
-        .split(RegExp(r'\s+'))
-        .length;
+    return randomisedText.trim().split(RegExp(r'\s+')).length;
   }
 
   bool _isEntireExerciseClean() {
@@ -307,7 +353,6 @@ class _LearnTabState extends State<LearnTab> {
     return true;
   }
 
-
   void _finishExercise() {
     setState(() {
       awaitingFinishConfirmation = false;
@@ -316,8 +361,7 @@ class _LearnTabState extends State<LearnTab> {
       _checkAndAwardCleanWords();
 
       if (_isEntireExerciseClean()) {
-        points +=
-            _totalWordCount() * _currentConfig.cleanExerciseMultiplier;
+        points += _totalWordCount() * _currentConfig.cleanExerciseMultiplier;
       }
     });
 
@@ -345,8 +389,8 @@ class _LearnTabState extends State<LearnTab> {
 
     if (nextletterIndex < 0 || nextletterIndex >= 26) return;
 
-    int submittedButtonBinary = receivedInteger ??
-        pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
+    int submittedButtonBinary =
+        receivedInteger ?? pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
 
     bool isCorrect =
         submittedButtonBinary ==
@@ -387,18 +431,20 @@ class _LearnTabState extends State<LearnTab> {
     });
 
     final feedback = isCorrect ? "Correct" : "Wrong";
+    // After a physical submission the device waits for its dots to go down.
+    final lowerDots = receivedInteger != null ? " Lower all dots." : "";
 
     if (completedNow && isCorrect) {
       // Correct final letter: finish immediately.
       _finishExercise();
     } else if (completedNow) {
       _speak(
-        "$feedback. Press Submit again to finish, "
+        "$feedback.$lowerDots Press Submit again to finish, "
         "or Backspace to correct the last letter.",
       );
     } else {
       _speak(
-        "$feedback. Next, letter "
+        "$feedback.$lowerDots Next, letter "
         "${BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex])}",
       );
     }
@@ -407,7 +453,6 @@ class _LearnTabState extends State<LearnTab> {
       await widget.device.sendBrailleResult(isCorrect);
     }
   }
-
 
   void displayCorrectButtons() {
     if (difficulty == 2) {
@@ -423,8 +468,9 @@ class _LearnTabState extends State<LearnTab> {
 
     if (nextletterIndex < 0 || nextletterIndex >= 26) return;
 
-    int correctLetterCode =
-        BrailleAlphabet.getCurrentLetterCode(nextletterIndex);
+    int correctLetterCode = BrailleAlphabet.getCurrentLetterCode(
+      nextletterIndex,
+    );
 
     correctButtons.clear();
 
@@ -449,7 +495,6 @@ class _LearnTabState extends State<LearnTab> {
     });
   }
 
-
   bool _isLetterInCleanWord(int index) {
     if (index < 0 || index >= randomisedText.length) return false;
     if (randomisedText[index] == ' ') return false;
@@ -461,8 +506,7 @@ class _LearnTabState extends State<LearnTab> {
       start--;
     }
 
-    while (end < randomisedText.length - 1 &&
-        randomisedText[end + 1] != ' ') {
+    while (end < randomisedText.length - 1 && randomisedText[end + 1] != ' ') {
       end++;
     }
 
@@ -505,8 +549,9 @@ class _LearnTabState extends State<LearnTab> {
         correctButtons.clear();
       }
 
-      spokenTarget =
-          BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex]);
+      spokenTarget = BrailleAlphabet.spokenLetter(
+        randomisedText[currentLetterIndex],
+      );
 
       pressedButtons.clear();
     });
@@ -515,7 +560,6 @@ class _LearnTabState extends State<LearnTab> {
       _speak("Backspace. Letter $spokenTarget");
     }
   }
-
 
   Color _letterColor(ColorScheme scheme, int index) {
     final result = answerResults[index];
@@ -533,6 +577,40 @@ class _LearnTabState extends State<LearnTab> {
     if (index == currentLetterIndex) return TextDecoration.underline;
     if (answerResults[index] == false) return TextDecoration.lineThrough;
     return TextDecoration.none;
+  }
+
+  /// What a screen reader says for the exercise text: the whole text, where
+  /// the user is, and how the answered letters went.
+  String _exerciseTextSemantics() {
+    if (randomisedText.isEmpty) return 'Loading exercise';
+
+    final letters = randomisedText.replaceAll(' ', '').length;
+    final answered = answerResults.length;
+    final wrong = answerResults.values.where((ok) => !ok).length;
+    final buffer = StringBuffer(
+      sentenceMode ? 'Sentence: $randomisedText. ' : 'Words: $randomisedText. ',
+    );
+
+    if (currentLetterIndex < randomisedText.length) {
+      final current = randomisedText[currentLetterIndex];
+      buffer.write(
+        'Current letter ${BrailleAlphabet.spokenLetter(current)}, '
+        'letter ${answered + 1} of $letters. ',
+      );
+      if (difficulty < 2) {
+        buffer.write(
+          'It uses ${BrailleAlphabet.describeDots(current.codeUnitAt(0) - 'a'.codeUnitAt(0))}. ',
+        );
+      }
+    } else if (awaitingFinishConfirmation) {
+      buffer.write('All letters answered. Press Submit again to finish. ');
+    }
+
+    if (answered > 0) {
+      buffer.write('${answered - wrong} correct, $wrong wrong so far.');
+    }
+
+    return buffer.toString().trim();
   }
 
   List<Widget> _buildConfigRows() {
@@ -555,13 +633,9 @@ class _LearnTabState extends State<LearnTab> {
         const SizedBox(height: 16),
         ConfigRow(
           label: 'words',
-          options: [
-            for (final count in wordAmountOptions) '$count',
-          ],
+          options: [for (final count in wordAmountOptions) '$count'],
           selected: wordAmountOptions.indexOf(wordAmount),
-          onSelected: (i) => setState(
-            () => wordAmount = wordAmountOptions[i],
-          ),
+          onSelected: (i) => setState(() => wordAmount = wordAmountOptions[i]),
         ),
       ],
     ];
@@ -580,27 +654,39 @@ class _LearnTabState extends State<LearnTab> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'Exercise Complete',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Exercise Complete',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                 ),
                 const SizedBox(height: 24),
-                Text(
-                  'Score: $_finalScore',
-                  style: TextStyle(
-                    fontFamily: monoFont,
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: scheme.primary,
+                Semantics(
+                  liveRegion: true,
+                  label: 'Final score $_finalScore points',
+                  excludeSemantics: true,
+                  child: Text(
+                    'Score: $_finalScore',
+                    style: TextStyle(
+                      fontFamily: monoFont,
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Words per minute: $wpm',
-                  style: TextStyle(
-                    fontFamily: monoFont,
-                    fontSize: 16,
-                    color: scheme.onSurfaceVariant,
+                Semantics(
+                  label: 'Typing speed $wpm words per minute',
+                  excludeSemantics: true,
+                  child: Text(
+                    'Words per minute: $wpm',
+                    style: TextStyle(
+                      fontFamily: monoFont,
+                      fontSize: 16,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -609,6 +695,7 @@ class _LearnTabState extends State<LearnTab> {
                 ActionButton(
                   icon: Icons.replay,
                   label: 'Play Again',
+                  hint: 'Starts a new exercise with the options above',
                   primary: true,
                   onPressed: loadRandomWords,
                 ),
@@ -631,27 +718,32 @@ class _LearnTabState extends State<LearnTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text.rich(
-                TextSpan(
-                  children: List.generate(randomisedText.length, (index) {
-                    return TextSpan(
-                      text: randomisedText[index],
-                      style: TextStyle(
-                        fontFamily: monoFont,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w500,
-                        height: 1.5,
-                        color: _letterColor(scheme, index),
-                        decoration: _letterDecoration(index),
-                        decorationColor: index == currentLetterIndex
-                            ? scheme.primary
-                            : scheme.error,
-                        decorationThickness: 3,
-                      ),
-                    );
-                  }),
+              DeviceStatusBanner(device: widget.device),
+              Semantics(
+                label: _exerciseTextSemantics(),
+                excludeSemantics: true,
+                child: Text.rich(
+                  TextSpan(
+                    children: List.generate(randomisedText.length, (index) {
+                      return TextSpan(
+                        text: randomisedText[index],
+                        style: TextStyle(
+                          fontFamily: monoFont,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w500,
+                          height: 1.5,
+                          color: _letterColor(scheme, index),
+                          decoration: _letterDecoration(index),
+                          decorationColor: index == currentLetterIndex
+                              ? scheme.primary
+                              : scheme.error,
+                          decorationThickness: 3,
+                        ),
+                      );
+                    }),
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
               ),
 
               const SizedBox(height: 32),
@@ -672,12 +764,15 @@ class _LearnTabState extends State<LearnTab> {
                   ActionButton(
                     icon: Icons.check,
                     label: 'Submit',
+                    hint:
+                        'Checks the dots you raised against the current letter',
                     primary: true,
                     onPressed: () => submitBrailleButtons(),
                   ),
                   ActionButton(
                     icon: Icons.backspace_outlined,
                     label: 'Backspace',
+                    hint: 'Goes back to the previous letter',
                     onPressed: goBackOneLetter,
                   ),
                 ],
@@ -693,11 +788,16 @@ class _LearnTabState extends State<LearnTab> {
                   ActionButton(
                     icon: Icons.refresh,
                     label: sentenceMode ? 'New Sentence' : 'New Words',
+                    hint: sentenceMode
+                        ? 'Replaces the sentence and restarts the exercise'
+                        : 'Replaces the words and restarts the exercise',
                     onPressed: loadRandomWords,
                   ),
                   ActionButton(
                     icon: Icons.tune,
                     label: 'Settings',
+                    hint:
+                        'Opens the exercise setup: difficulty, mode and words',
                     onPressed: openSetupOverlay,
                   ),
                 ],
@@ -735,9 +835,12 @@ class _LearnTabState extends State<LearnTab> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Choose Setup',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Choose Setup',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
                         ),
                         const SizedBox(height: 20),
                         ..._buildConfigRows(),
@@ -750,12 +853,14 @@ class _LearnTabState extends State<LearnTab> {
                             ActionButton(
                               icon: Icons.play_arrow,
                               label: 'Start',
+                              hint: 'Starts a new exercise with these options',
                               primary: true,
                               onPressed: startExercise,
                             ),
                             ActionButton(
                               icon: Icons.close,
                               label: 'Close',
+                              hint: 'Closes the setup and keeps the current exercise',
                               onPressed: closeSetupOverlay,
                             ),
                           ],

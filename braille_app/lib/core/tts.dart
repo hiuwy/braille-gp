@@ -144,8 +144,10 @@ class TTS {
       final file = File('${directory.path}/${asset.substring(11)}');
       await file.parent.create(recursive: true);
       final data = await rootBundle.load(asset);
-      var bytes =
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      var bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
       // A Windows checkout can give tokens.txt CRLF line endings, which makes
       // sherpa-onnx abort natively ("Duplicated token") and kill the app.
       if (asset.endsWith('tokens.txt')) {
@@ -167,8 +169,14 @@ class TTS {
     return directory.path;
   }
 
-  Future<void> speak(String text) async {
-    if (_disposed || !_enabled || text.trim().isEmpty) return;
+  /// Counts every accepted [speak] request, so callers can tell whether
+  /// something else asked for speech in the meantime.
+  int get requestCount => _request;
+
+  /// Speaks [text]. With [force], speech plays even when speech feedback is
+  /// switched off (used by the in-app screen reader).
+  Future<void> speak(String text, {bool force = false}) async {
+    if (_disposed || (!_enabled && !force) || text.trim().isEmpty) return;
     final request = ++_request;
     await _player.stop();
     final worker = await _ready;
@@ -213,7 +221,9 @@ class TTS {
     final worker = _worker;
     if (worker != null) {
       try {
-        (await worker).send(null); // tells the worker to free the model and exit
+        (await worker).send(
+          null,
+        ); // tells the worker to free the model and exit
       } catch (_) {}
     }
     final file = _audioFile;
@@ -234,9 +244,9 @@ final TTS _sharedTts = TTS();
 ///
 /// Never throws: failures are logged, so a speech problem can't take down
 /// the code that asked for speech.
-Future<void> textToSpeech(String text) async {
+Future<void> textToSpeech(String text, {bool force = false}) async {
   try {
-    await _sharedTts.speak(text);
+    await _sharedTts.speak(text, force: force);
   } catch (error, stack) {
     CrashLog.error('TTS', 'Could not speak "$text": $error', stack);
   }
@@ -252,6 +262,9 @@ void configureSpeech({
 }) {
   _sharedTts.configure(enabled: enabled, speed: rate, volume: volume);
 }
+
+/// Number of speech requests made so far (see [TTS.requestCount]).
+int get speechRequestCount => _sharedTts.requestCount;
 
 /// Stops any speech that is playing or being generated.
 Future<void> stopTextToSpeech() => _sharedTts.stop();

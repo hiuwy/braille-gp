@@ -10,11 +10,7 @@ class SettingsTab extends StatelessWidget {
   final AppSettings settings;
   final BrailleDevice device;
 
-  const SettingsTab({
-    super.key,
-    required this.settings,
-    required this.device,
-  });
+  const SettingsTab({super.key, required this.settings, required this.device});
 
   String _visualSummary() {
     final mode = settings.themeMode == ThemeMode.dark ? 'Dark' : 'Light';
@@ -31,57 +27,69 @@ class SettingsTab extends StatelessWidget {
     return 'Speech on, Speed ${speed}x, Volume $volume%';
   }
 
+  String _deviceSemantics() {
+    return 'Braille device. ${device.statusText}';
+  }
+
   void _open(BuildContext context, Widget page) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => page),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
         listenable: Listenable.merge([settings, device]),
         builder: (context, _) {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  leading: Icon(
-                    device.isConnected
-                        ? Icons.bluetooth_connected
-                        : Icons.bluetooth_disabled,
-                    size: 32,
-                  ),
-                  title: const Text(
-                    'Braille Device',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(
-                    device.isConnected ? 'Connected' : 'Not connected',
-                  ),
-                  trailing: ElevatedButton(
-                    onPressed: device.scanForBrailleDevice,
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      backgroundColor:
-                          device.isConnected ? Colors.green : Colors.red,
-                      foregroundColor: Colors.white,
+              Semantics(
+                container: true,
+                button: true,
+                label: _deviceSemantics(),
+                hint: device.isConnected
+                    ? null
+                    : 'Tap to search for the braille device again',
+                onTap: device.scanForBrailleDevice,
+                excludeSemantics: true,
+                child: Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
                     ),
-                    child: Text(
-                      device.isConnected ? 'Connected' : 'Not found',
-                      style: const TextStyle(
-                        fontSize: 11,
+                    leading: Icon(
+                      device.isConnected
+                          ? Icons.bluetooth_connected
+                          : Icons.bluetooth_disabled,
+                      size: 32,
+                    ),
+                    title: const Text(
+                      'Braille Device',
+                      style: TextStyle(
+                        fontSize: 20,
                         fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: Text(device.statusText),
+                    trailing: ElevatedButton(
+                      onPressed: device.scanForBrailleDevice,
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        backgroundColor: device.isConnected
+                            ? Colors.green
+                            : Colors.red,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: Text(
+                        device.isConnected ? 'Connected' : 'Not found',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -101,9 +109,11 @@ class SettingsTab extends StatelessWidget {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   subtitle: const Text(
-                    'Shows the labels a screen reader reads',
+                    'Shows the labels a screen reader reads and says them '
+                    'aloud when you tap',
                   ),
                   value: settings.screenReaderMode,
+                  // The tile already reads as "switch, on/off".
                   onChanged: (value) => settings.screenReaderMode = value,
                 ),
               ),
@@ -112,20 +122,18 @@ class SettingsTab extends StatelessWidget {
                 icon: Icons.visibility,
                 title: 'Visual',
                 summary: _visualSummary(),
-                onTap: () => _open(
-                  context,
-                  VisualSettingsPage(settings: settings),
-                ),
+                hint: 'Opens theme, text size, density and colour options',
+                onTap: () =>
+                    _open(context, VisualSettingsPage(settings: settings)),
               ),
 
               SettingsMenuCard(
                 icon: Icons.record_voice_over,
                 title: 'Text-to-Speech',
                 summary: _speechSummary(),
-                onTap: () => _open(
-                  context,
-                  SpeechSettingsPage(settings: settings),
-                ),
+                hint: 'Opens speech on or off, speed and volume',
+                onTap: () =>
+                    _open(context, SpeechSettingsPage(settings: settings)),
               ),
             ],
           );

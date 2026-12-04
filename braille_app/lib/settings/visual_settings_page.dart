@@ -36,9 +36,7 @@ class VisualSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Visual'),
-      ),
+      appBar: AppBar(title: const Text('Visual')),
       body: ListenableBuilder(
         listenable: settings,
         builder: (context, _) {
@@ -54,23 +52,27 @@ class VisualSettingsPage extends StatelessWidget {
                 ),
                 value: settings.themeMode == ThemeMode.dark,
                 onChanged: (value) {
-                  settings.themeMode =
-                      value ? ThemeMode.dark : ThemeMode.light;
+                  settings.themeMode = value ? ThemeMode.dark : ThemeMode.light;
                 },
               ),
 
               ListTile(
                 leading: const Icon(Icons.text_fields),
                 title: const Text('Text Size'),
-                subtitle: Slider(
-                  value: settings.textScale,
-                  min: 1.0,
-                  max: 2.0,
-                  divisions: 4,
-                  label: '${(settings.textScale * 100).round()}%',
-                  semanticFormatterCallback: (value) =>
-                      '${(value * 100).round()} percent',
-                  onChanged: (value) => settings.textScale = value,
+                subtitle: MergeSemantics(
+                  child: Semantics(
+                    label: 'Text Size',
+                    child: Slider(
+                      value: settings.textScale,
+                      min: 1.0,
+                      max: 2.0,
+                      divisions: 4,
+                      label: '${(settings.textScale * 100).round()}%',
+                      semanticFormatterCallback: (value) =>
+                          '${(value * 100).round()} percent',
+                      onChanged: (value) => settings.textScale = value,
+                    ),
+                  ),
                 ),
               ),
 
@@ -92,57 +94,72 @@ class VisualSettingsPage extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.format_textdirection_l_to_r),
                 title: const Text('Text Direction'),
-                subtitle: DropdownButton<DirectionOption>(
-                  isExpanded: true,
-                  value: settings.direction,
-                  onChanged: (value) {
-                    if (value != null) settings.direction = value;
-                  },
-                  items: [
-                    for (final entry in _directionNames.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: _dropdownItemText(entry.value),
-                      ),
-                  ],
+                subtitle: MergeSemantics(
+                  child: Semantics(
+                    label: 'Text Direction',
+                    child: DropdownButton<DirectionOption>(
+                      isExpanded: true,
+                      value: settings.direction,
+                      onChanged: (value) {
+                        if (value != null) settings.direction = value;
+                      },
+                      items: [
+                        for (final entry in _directionNames.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: _dropdownItemText(entry.value),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 
               ListTile(
                 leading: const Icon(Icons.density_medium),
                 title: const Text('Density'),
-                subtitle: DropdownButton<DensityOption>(
-                  isExpanded: true,
-                  value: settings.density,
-                  onChanged: (value) {
-                    if (value != null) settings.density = value;
-                  },
-                  items: [
-                    for (final entry in _densityNames.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: _dropdownItemText(entry.value),
-                      ),
-                  ],
+                subtitle: MergeSemantics(
+                  child: Semantics(
+                    label: 'Density',
+                    child: DropdownButton<DensityOption>(
+                      isExpanded: true,
+                      value: settings.density,
+                      onChanged: (value) {
+                        if (value != null) settings.density = value;
+                      },
+                      items: [
+                        for (final entry in _densityNames.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: _dropdownItemText(entry.value),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 
               ListTile(
                 leading: const Icon(Icons.palette),
                 title: const Text('Color Mode'),
-                subtitle: DropdownButton<ColorMode>(
-                  isExpanded: true,
-                  value: settings.colorMode,
-                  onChanged: (value) {
-                    if (value != null) settings.colorMode = value;
-                  },
-                  items: [
-                    for (final entry in _colorModeNames.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: _dropdownItemText(entry.value),
-                      ),
-                  ],
+                subtitle: MergeSemantics(
+                  child: Semantics(
+                    label: 'Color Mode',
+                    child: DropdownButton<ColorMode>(
+                      isExpanded: true,
+                      value: settings.colorMode,
+                      onChanged: (value) {
+                        if (value != null) settings.colorMode = value;
+                      },
+                      items: [
+                        for (final entry in _colorModeNames.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: _dropdownItemText(entry.value),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ]),

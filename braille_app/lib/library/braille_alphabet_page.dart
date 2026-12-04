@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'package:braille_app/core/TTS.dart';
+import 'package:braille_app/core/tts.dart';
 import 'package:braille_app/learn/learn_tab.dart';
 
 class BrailleAlphabetPage extends StatelessWidget {
@@ -9,16 +9,20 @@ class BrailleAlphabetPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Braille alphabet'),
-      ),
+      appBar: AppBar(title: const Text('Braille alphabet')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Text(
-              'Tap a letter to hear its dots',
-              style: Theme.of(context).textTheme.bodyMedium,
+            Semantics(
+              label:
+                  'Braille alphabet, 26 letters. '
+                  'Tap a letter to hear its dots',
+              excludeSemantics: true,
+              child: Text(
+                'Tap a letter to hear its dots',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             ),
 
             const SizedBox(height: 16),
@@ -27,9 +31,7 @@ class BrailleAlphabetPage extends StatelessWidget {
               alignment: WrapAlignment.center,
               spacing: 12,
               runSpacing: 12,
-              children: [
-                for (int i = 0; i < 26; i++) _LetterCard(index: i),
-              ],
+              children: [for (int i = 0; i < 26; i++) _LetterCard(index: i)],
             ),
           ],
         ),
@@ -59,6 +61,7 @@ class _LetterCard extends StatelessWidget {
 
     return Semantics(
       label: 'Letter $letter: ${BrailleAlphabet.describeDots(index)}',
+      hint: 'Tap to hear the letter and its dots',
       button: true,
       onTap: _speak,
       excludeSemantics: true, // the card reads as one item, not many
@@ -70,9 +73,7 @@ class _LetterCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: scheme.onSurface.withValues(alpha: 0.2),
-            ),
+            border: Border.all(color: scheme.onSurface.withValues(alpha: 0.2)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
