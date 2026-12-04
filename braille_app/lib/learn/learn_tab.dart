@@ -195,8 +195,6 @@ class _LearnTabState extends State<LearnTab> {
           : 'assets/braille_words_100.csv',
     );
 
-    // Lowercase, then keep only letters and single spaces: the exercise only knows a-z,
-    // so punctuation or digits in the file would otherwise get it stuck.
     List<String> lines = csvData
         .split(RegExp(r'\r?\n'))
         .map((line) => line
@@ -208,11 +206,6 @@ class _LearnTabState extends State<LearnTab> {
         .toList();
 
     final int linesNeeded = sentenceMode ? 1 : wordAmount;
-
-    if (lines.length < linesNeeded) {
-      debugPrint("Not enough entries in the CSV file.");
-      return;
-    }
 
     List<String> chosenLines = [];
 
@@ -489,7 +482,6 @@ class _LearnTabState extends State<LearnTab> {
       targetIndex--;
     }
 
-    // Easy and Medium: do not allow going back into a clean word.
     if (difficulty != 2 && _isLetterInCleanWord(targetIndex)) {
       return;
     }

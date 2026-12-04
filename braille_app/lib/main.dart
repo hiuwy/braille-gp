@@ -12,8 +12,8 @@ import 'package:braille_app/core/settings_scope.dart';
 import 'package:braille_app/learn/learn_tab.dart';
 import 'package:braille_app/library/library_tab.dart';
 import 'package:braille_app/settings/settings_tab.dart';
-
-import 'package:flutter/services.dart';
+import 'package:braille_app/tutorial/onboarding_tutorial.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,9 +49,14 @@ class _MyAppState extends State<MyApp> {
 
   int get _selectedIndex => _selectedIndexNotifier.value;
 
+  bool? _hasSeenTutorial;
+
   @override
   void initState() {
     super.initState();
+
+    _loadTutorialStatus();
+
     initTextToSpeech();
     device.start();
   }
@@ -63,6 +68,28 @@ class _MyAppState extends State<MyApp> {
     settings.dispose();
     device.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadTutorialStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    if (!mounted) return;
+
+    setState(() {
+      _hasSeenTutorial = prefs.getBool('seen_tutorial') ?? false;
+    });
+  }
+
+  Future<void> _completeTutorial() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setBool('seen_tutorial', true);
+
+    if (!mounted) return;
+
+    setState(() {
+      _hasSeenTutorial = true;
+    });
   }
 
   void _goToPage(int index) {
@@ -132,61 +159,78 @@ class _MyAppState extends State<MyApp> {
           theme: buildAppTheme(Brightness.light, settings.visualDensity),
           darkTheme: buildAppTheme(Brightness.dark, settings.visualDensity),
           themeMode: settings.themeMode,
-          home: ValueListenableBuilder<int>(
-            valueListenable: _selectedIndexNotifier,
-            builder: (context, selectedIndex, _) {
-              return Scaffold(
-                body: Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  label: 'Page ${selectedIndex + 1} of ${_pageNames.length}, '
-                      '${_pageNames[selectedIndex]}',
-                  customSemanticsActions: {
-                    _previousPageAction: () => _goToPage(selectedIndex - 1),
-                    _nextPageAction: () => _goToPage(selectedIndex + 1),
-                  },
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: _onPageChanged,
-                    children: [
-                      _KeepAlivePage(child: LibraryTab(device: device)),
-                      _KeepAlivePage(
-                        child: LearnTab(
-                          device: device,
-                          isActive: selectedIndex == 1,
-                        ),
+          home: _hasSeenTutorial == null
+              ? const Scaffold(
+                body: Center(
+                  child: CircularProgressIndicator(),
+                ),
+              )
+              : !_hasSeenTutorial!
+              ? OnboardingScreen(
+                onDone: _completeTutorial,
+              )
+              : ValueListenableBuilder<int>(
+                valueListenable: _selectedIndexNotifier,
+                builder: (context, selectedIndex, _) {
+                  return Scaffold(
+                    body: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      label: 'Page ${selectedIndex + 1} of ${_pageNames.length}, '
+                        '${_pageNames[selectedIndex]}',
+                      customSemanticsActions: {
+                        _previousPageAction: () =>
+                          _goToPage(selectedIndex - 1),
+                        _nextPageAction: () =>
+                          _goToPage(selectedIndex + 1),
+                      },
+                      child: PageView(
+                        controller: _pageController,
+                        onPageChanged: _onPageChanged,
+                        children: [
+                          _KeepAlivePage(
+                            child: LibraryTab(device: device),
+                          ),
+                          _KeepAlivePage(
+                            child: LearnTab(
+                              device: device,
+                              isActive: selectedIndex == 1,
+                            ),
+                          ),
+                          _KeepAlivePage(
+                            child: SettingsTab(
+                              settings: settings,
+                              device: device,
+                            ),
+                          ),
+                        ],
                       ),
-                      _KeepAlivePage(
-                        child: SettingsTab(settings: settings, device: device),
+                    ),
+                    bottomNavigationBar: BottomNavigationBar(
+                    currentIndex: selectedIndex,
+                    onTap: _goToPage,
+                    items: const [
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.library_books),
+                        label: 'Library',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.school),
+                        label: 'Learn',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.settings),
+                        label: 'Settings',
                       ),
                     ],
                   ),
-                ),
-                bottomNavigationBar: BottomNavigationBar(
-                  currentIndex: selectedIndex,
-                  onTap: _goToPage,
-                  items: const [
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.library_books),
-                      label: 'Library',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.school),
-                      label: 'Learn',
-                    ),
-                    BottomNavigationBarItem(
-                      icon: Icon(Icons.settings),
-                      label: 'Settings',
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
+                );
+              },
+            ),
+          );
+        },
+      );
+    }
 }
 
 class _KeepAlivePage extends StatefulWidget {

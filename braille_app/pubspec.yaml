@@ -41,6 +41,8 @@ dependencies:
   path_provider: ^2.1.6
   material_ui: ^1.11.1
   accessibility_tools: ^3.0.0
+  introduction_screen: ^5.0.1
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
