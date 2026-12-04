@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:braille_app/core/app_theme.dart';
+import 'package:braille_app/core/settings_scope.dart';
+import 'package:braille_app/core/tts.dart';
 
 class DotGrid extends StatelessWidget {
   final Set<int> pressed;
@@ -35,24 +37,31 @@ class DotGrid extends StatelessWidget {
 
     final numberColor = isPressed ? scheme.onPrimary : scheme.onSurfaceVariant;
 
+    // With the screen reader on, say the dot's new position right away,
+    // instead of reading the whole button description.
+    void handleTap() {
+      final settings = SettingsScope.of(context);
+      if (settings.screenReaderMode) {
+        textToSpeech('Dot $number ${isPressed ? 'down' : 'up'}', force: true);
+      }
+      onTap(bit);
+    }
+
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Semantics(
         label: 'Dot $number',
-        value: isPressed ? 'raised' : 'lowered',
-        hint: isHint
-            ? 'This dot is part of the letter. Tap to raise or lower it'
-            : 'Tap to raise or lower this dot',
+        value: isPressed ? 'up' : 'down',
+        hint: isHint ? 'Part of the letter' : null,
         button: true,
-        selected: isPressed,
-        onTap: () => onTap(bit),
+        onTap: handleTap,
         excludeSemantics: true,
         child: Material(
           color: fill,
           shape: CircleBorder(side: BorderSide(color: ringColor, width: 3)),
           child: InkWell(
             customBorder: const CircleBorder(),
-            onTap: () => onTap(bit),
+            onTap: handleTap,
             child: SizedBox(
               width: 68,
               height: 68,

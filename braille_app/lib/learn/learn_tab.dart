@@ -125,6 +125,13 @@ class LearnTab extends StatefulWidget {
 
 class _LearnTabState extends State<LearnTab> {
   static const List<String> difficultyNames = ['easy', 'medium', 'hard'];
+  static const List<String> difficultyDescriptions = [
+    'Shows the dots of every letter. 100 points per letter.',
+    'Shows the dots only when you go back to fix a letter. '
+        '150 points per letter.',
+    'No dot hints, and you can go back into finished words. '
+        '200 points per letter.',
+  ];
   static const List<int> wordAmountOptions = [1, 3, 5, 7];
   static const List<String> modeNames = ['words', 'sentence'];
 
@@ -621,6 +628,8 @@ class _LearnTabState extends State<LearnTab> {
         selected: difficulty,
         onSelected: (i) => setState(() => difficulty = i),
       ),
+      const SizedBox(height: 8),
+      _buildDifficultyDescriptions(),
       const SizedBox(height: 16),
       ConfigRow(
         label: 'mode',
@@ -639,6 +648,45 @@ class _LearnTabState extends State<LearnTab> {
         ),
       ],
     ];
+  }
+
+  /// One short line per difficulty, under the difficulty options. The
+  /// selected one is highlighted.
+  Widget _buildDifficultyDescriptions() {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (int i = 0; i < difficultyNames.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            child: Semantics(
+              label:
+                  '${difficultyNames[i]}${i == difficulty ? ', selected' : ''}: '
+                  '${difficultyDescriptions[i]}',
+              excludeSemantics: true,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${difficultyNames[i]}: ',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    TextSpan(text: difficultyDescriptions[i]),
+                  ],
+                ),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: i == difficulty
+                      ? scheme.primary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildResultsContent(ColorScheme scheme, BoxConstraints constraints) {

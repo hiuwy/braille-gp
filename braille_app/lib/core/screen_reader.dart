@@ -6,6 +6,13 @@ import 'package:flutter/widgets.dart';
 
 import 'package:braille_app/core/tts.dart';
 
+/// Called when the user double-taps anywhere on the screen, if set.
+///
+/// It is detected above the semantics debugger, so it works whether the
+/// screen reader is on or off (the debugger turns every tap into a
+/// semantics action, which would hide double taps from the app).
+VoidCallback? onScreenDoubleTap;
+
 /// The app's own screen reader, used by "Screen Reader Preview" mode.
 ///
 /// While [enabled], every tap is followed by speaking everything the
@@ -27,6 +34,8 @@ class ScreenReader extends StatefulWidget {
 class _ScreenReaderState extends State<ScreenReader> {
   static const double _maxTapMovement = 18;
   static const Duration _maxTapDuration = Duration(milliseconds: 600);
+  static const Duration _maxDoubleTapGap = Duration(milliseconds: 350);
+  static const double _maxDoubleTapDistance = 60;
 
   SemanticsHandle? _semantics;
 
@@ -34,6 +43,9 @@ class _ScreenReaderState extends State<ScreenReader> {
   Offset? _downPosition;
   Duration? _downTime;
   int _speechCountAtDown = 0;
+
+  Offset? _lastTapPosition;
+  Duration? _lastTapTime;
 
   @override
   void initState() {
@@ -92,6 +104,23 @@ class _ScreenReaderState extends State<ScreenReader> {
     if (event.timeStamp - startTime > _maxTapDuration) return;
 
     final position = event.position;
+
+    final doubleTapHandler = onScreenDoubleTap;
+    if (_isSecondTap(position, event.timeStamp)) {
+      _lastTapPosition = null;
+      _lastTapTime = null;
+      if (doubleTapHandler != null) {
+        // The double tap counts as handled; do not also read the element.
+        doubleTapHandler();
+        return;
+      }
+    } else {
+      _lastTapPosition = position;
+      _lastTapTime = event.timeStamp;
+    }
+
+    if (!widget.enabled) return;
+
     final speechCount = _speechCountAtDown;
 
     // Read the element after the tap has been handled and the screen has
@@ -102,6 +131,14 @@ class _ScreenReaderState extends State<ScreenReader> {
       _readAt(position);
     });
     SchedulerBinding.instance.scheduleFrame();
+  }
+
+  bool _isSecondTap(Offset position, Duration time) {
+    final lastPosition = _lastTapPosition;
+    final lastTime = _lastTapTime;
+    if (lastPosition == null || lastTime == null) return false;
+    return time - lastTime <= _maxDoubleTapGap &&
+        (position - lastPosition).distance <= _maxDoubleTapDistance;
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
@@ -168,8 +205,7 @@ class _ScreenReaderState extends State<ScreenReader> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
-
+    // Always listen, so double taps are seen with the reader off too.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
