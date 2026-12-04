@@ -28,6 +28,7 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  fl_chart: ^1.0.0
   flutter:
     sdk: flutter
 
@@ -43,6 +44,8 @@ dependencies:
   accessibility_tools: ^3.0.0
   introduction_screen: ^5.0.1
   shared_preferences: ^2.5.6
+  flutter_localizations:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:

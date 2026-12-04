@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:math';
 
@@ -11,6 +12,7 @@ import 'package:braille_app/shared/action_button.dart';
 import 'package:braille_app/shared/config_row.dart';
 import 'package:braille_app/shared/device_status_banner.dart';
 import 'package:braille_app/shared/dot_grid.dart';
+import 'package:braille_app/library/scores_page.dart';
 
 class AlphabetGamePage extends StatefulWidget {
   final BrailleDevice device;
@@ -94,6 +96,33 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
     feedback = "";
   }
 
+  Future<void> _saveRoundScore() async {
+    final totalAnswered = answered;
+
+    if (totalAnswered == 0) return;
+
+    final correctAnswers = score;
+    final wrongAnswers = totalAnswered - score;
+    final accuracy = (correctAnswers / totalAnswered) * 100;
+
+    try {
+      await ScoreStorage.saveScore(
+        ScoreRecord(
+          score: score,
+          accuracy: accuracy,
+          wpm: 0,
+          difficulty: 'alphabet',
+          mode: 'alphabet quiz ($roundSize letters)',
+          correctAnswers: correctAnswers,
+          wrongAnswers: wrongAnswers,
+          date: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('failed to save alphabet score: $e');
+    }
+  }
+
   void startRound() {
     final pool = List<int>.generate(26, (i) => i)..shuffle(random);
 
@@ -102,12 +131,12 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
       started = true;
     });
 
-    textToSpeech("Letter $spokenLetter");
+    textToSpeech("letter $spokenLetter");
   }
 
   void _startNewRound(List<int> letters) {
     setState(() => _resetRound(letters));
-    textToSpeech("Letter $spokenLetter");
+    textToSpeech("letter $spokenLetter");
   }
 
   void changeSetup() {
@@ -128,20 +157,20 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
   void _speakResults() {
     if (answered == 0) {
-      textToSpeech("Round finished. No letters answered.");
+      textToSpeech("round finished. no letters answered.");
       return;
     }
 
-    final intro = endedEarly ? "Round finished early." : "Round complete.";
-    final summary = "$intro You got $score out of $answered.";
+    final intro = endedEarly ? "round finished early." : "round complete.";
+    final summary = "$intro you got $score out of $answered.";
 
     if (missed.isEmpty) {
-      textToSpeech("$summary Perfect!");
+      textToSpeech("$summary perfect!");
     } else {
       final names = missed
           .map((i) => BrailleAlphabet.spokenNames[i])
           .join(", ");
-      textToSpeech("$summary Letters to practice: $names.");
+      textToSpeech("$summary letters to practise: $names.");
     }
   }
 
@@ -151,15 +180,16 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
     final value =
         received ?? pressedButtons.fold<int>(0, (sum, dot) => sum + dot);
 
-    final correct = value == BrailleAlphabet.getCurrentLetterCode(letterIndex);
-    // After a physical submission the device waits for its dots to go down.
-    final lowerDots = received != null ? " Lower all dots." : "";
+    final correct =
+        value == BrailleAlphabet.getCurrentLetterCode(letterIndex);
+
+    final lowerDots = received != null ? " lower all dots." : "";
 
     if (correct) {
       setState(() {
         if (!missedThisLetter) score++;
 
-        feedback = "Correct!";
+        feedback = "correct!";
         lastCorrect = true;
         missedThisLetter = false;
         revealed = false;
@@ -172,20 +202,21 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
       });
 
       if (finished) {
+        _saveRoundScore();
         _speakResults();
       } else {
-        textToSpeech("Correct.$lowerDots Next, letter $spokenLetter");
+        textToSpeech("correct.$lowerDots next, letter $spokenLetter");
       }
     } else {
       setState(() {
         _markMissedAndReveal();
-        feedback = "Wrong. Try again";
+        feedback = "wrong. try again";
         lastCorrect = false;
         pressedButtons.clear();
       });
 
       textToSpeech(
-        "Wrong.$lowerDots Letter $spokenLetter is $dotsDescription. Try again.",
+        "wrong.$lowerDots letter $spokenLetter is $dotsDescription. try again.",
       );
     }
 
@@ -202,26 +233,26 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
       lastCorrect = null;
     });
 
-    textToSpeech("Letter $spokenLetter is $dotsDescription.");
+    textToSpeech("letter $spokenLetter is $dotsDescription.");
   }
 
   Future<void> confirmFinish() async {
     final shouldFinish = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Finish round?'),
+        title: const Text('finish round?'),
         content: Text(
-          'You have answered $answered of $total letters. '
-          'The rest will not be counted.',
+          'you have answered $answered of $total letters. '
+          'the rest will not be counted.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Keep Playing'),
+            child: const Text('keep playing'),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Finish'),
+            child: const Text('finish'),
           ),
         ],
       ),
@@ -234,6 +265,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
         pressedButtons.clear();
       });
 
+      _saveRoundScore();
       _speakResults();
     }
   }
@@ -250,7 +282,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
   Widget _buildStart() {
     return Scaffold(
-      appBar: AppBar(title: const Text('Alphabet')),
+      appBar: AppBar(title: const Text('alphabet practice')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -262,7 +294,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Choose how many letters to practise',
+                    'choose how many letters to practise',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -277,8 +309,8 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 const SizedBox(height: 32),
                 ActionButton(
                   icon: Icons.play_arrow,
-                  label: 'Start',
-                  hint: 'Starts a round of $roundSize random letters',
+                  label: 'start',
+                  hint: 'starts a round of $roundSize random letters',
                   primary: true,
                   onPressed: startRound,
                 ),
@@ -293,14 +325,12 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
   Widget _buildResults() {
     final scheme = Theme.of(context).colorScheme;
 
-    final missedNames = missed
-        .map((i) => _letterName(i).toUpperCase())
-        .join(", ");
+    final missedNames = missed.map(_letterName).join(", ");
 
-    final title = endedEarly ? 'Round finished' : 'Round complete';
+    final title = endedEarly ? 'round finished' : 'round complete';
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Alphabet')),
+      appBar: AppBar(title: const Text('Alphabet Practice')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -321,14 +351,14 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'No letters answered',
+                    'no letters answered',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 )
               else ...[
                 Semantics(
                   liveRegion: true,
-                  label: 'Score $score out of $answered',
+                  label: 'score $score out of $answered',
                   excludeSemantics: true,
                   child: Text(
                     '$score / $answered',
@@ -344,7 +374,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 if (endedEarly) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Finished early: $answered of $total letters answered',
+                    'finished early: $answered of $total letters answered',
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -353,13 +383,13 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
                 Semantics(
                   label: missed.isEmpty
-                      ? 'Perfect, no mistakes!'
-                      : 'Letters to practise: ${missed.map((i) => BrailleAlphabet.spokenNames[i]).join(', ')}',
+                      ? 'perfect, no mistakes!'
+                      : 'letters to practise: ${missed.map((i) => BrailleAlphabet.spokenNames[i]).join(', ')}',
                   excludeSemantics: true,
                   child: Text(
                     missed.isEmpty
-                        ? 'Perfect, no mistakes!'
-                        : 'Letters to practise:\n$missedNames',
+                        ? 'perfect, no mistakes!'
+                        : 'letters to practise:\n$missedNames',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -375,22 +405,22 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 children: [
                   ActionButton(
                     icon: Icons.replay,
-                    label: 'Play Again',
-                    hint: 'Starts a new round with $roundSize letters',
+                    label: 'play again',
+                    hint: 'starts a new round with $roundSize letters',
                     primary: true,
                     onPressed: startRound,
                   ),
                   ActionButton(
                     icon: Icons.tune,
-                    label: 'Change Round',
-                    hint: 'Goes back to choose how many letters',
+                    label: 'change round',
+                    hint: 'goes back to choose how many letters',
                     onPressed: changeSetup,
                   ),
                   if (missed.isNotEmpty)
                     ActionButton(
                       icon: Icons.track_changes,
-                      label: 'Practice Missed',
-                      hint: 'Starts a round with only the letters you missed',
+                      label: 'practise missed',
+                      hint: 'starts a round with only the letters you missed',
                       onPressed: () => _startNewRound(missed),
                     ),
                 ],
@@ -407,6 +437,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
     final result = lastCorrect;
     final Color feedbackColor;
+
     if (result == null) {
       feedbackColor = scheme.onSurfaceVariant;
     } else if (result) {
@@ -416,7 +447,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Alphabet')),
+      appBar: AppBar(title: const Text('alphabet')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -425,7 +456,7 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
             children: [
               DeviceStatusBanner(device: widget.device),
               Semantics(
-                label: 'Letter ${position + 1} of $total',
+                label: 'letter ${position + 1} of $total',
                 excludeSemantics: true,
                 child: Text(
                   '${position + 1} / $total',
@@ -442,11 +473,11 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
               Semantics(
                 label: revealed
-                    ? 'Type letter $spokenLetter. It is $dotsDescription'
-                    : 'Type letter $spokenLetter',
+                    ? 'type letter $spokenLetter. it is $dotsDescription'
+                    : 'type letter $spokenLetter',
                 excludeSemantics: true,
                 child: Text(
-                  letter.toUpperCase(),
+                  letter,
                   style: TextStyle(
                     fontFamily: monoFont,
                     fontSize: 96,
@@ -487,23 +518,23 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
                 children: [
                   ActionButton(
                     icon: Icons.check,
-                    label: 'Submit',
-                    hint: 'Checks the dots you raised against the letter',
+                    label: 'submit',
+                    hint: 'checks the dots you raised against the letter',
                     primary: true,
                     onPressed: submit,
                   ),
                   ActionButton(
                     icon: Icons.lightbulb_outline,
-                    label: 'Hint',
+                    label: 'hint',
                     hint:
-                        'Shows and says the dots of this letter. '
-                        'The letter counts as missed',
+                        'shows and says the dots of this letter. '
+                        'the letter counts as missed',
                     onPressed: useHint,
                   ),
                   ActionButton(
                     icon: Icons.flag_outlined,
-                    label: 'Finish',
-                    hint: 'Ends the round early and shows your score',
+                    label: 'finish',
+                    hint: 'ends the round early and shows your score',
                     onPressed: confirmFinish,
                   ),
                 ],

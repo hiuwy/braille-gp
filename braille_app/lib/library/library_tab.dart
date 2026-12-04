@@ -4,6 +4,7 @@ import 'package:braille_app/core/app_theme.dart';
 import 'package:braille_app/core/bluetooth.dart';
 import 'package:braille_app/library/alphabet_game.dart';
 import 'package:braille_app/library/braille_alphabet_page.dart';
+import 'package:braille_app/library/scores_page.dart';
 
 class LibraryTab extends StatelessWidget {
   final BrailleDevice device;
@@ -22,18 +23,25 @@ class LibraryTab extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _LibraryButton(
-            icon: Icons.grid_view,
-            title: 'Braille',
-            description: 'All 26 letters, tap to hear',
+            icon: Icons.collections_bookmark_outlined,
+            title: 'Braille Board',
+            description: 'all 26 letters, tap to hear the dots of a letter',
             hint: 'Opens the braille alphabet. Tap a letter to hear its dots',
             onPressed: () => _open(context, const BrailleAlphabetPage()),
           ),
           _LibraryButton(
-            icon: Icons.abc,
-            title: 'Alphabet',
-            description: 'Practise letters in a round',
+            icon: Icons.videogame_asset_outlined,
+            title: 'Alphabet Practice',
+            description: 'practise single letters and see your results',
             hint: 'Opens the alphabet game. Type each letter shown',
             onPressed: () => _open(context, AlphabetGamePage(device: device)),
+          ),
+          _LibraryButton(
+            icon: Icons.emoji_events_outlined,
+            title: 'Scores & Progress',
+            description: 'view past scores and personal bests',
+            hint: 'Opens your score history, high scores and learning progress',
+            onPressed: () => _open(context, const ScoresPage()),
           ),
         ],
       ),

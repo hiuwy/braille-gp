@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:braille_app/core/app_settings.dart';
@@ -9,24 +10,18 @@ class VisualSettingsPage extends StatelessWidget {
   const VisualSettingsPage({super.key, required this.settings});
 
   static const Map<ColorMode, String> _colorModeNames = {
-    ColorMode.none: 'None',
-    ColorMode.protanopia: 'Protanopia (Red)',
-    ColorMode.deuteranopia: 'Deuteranopia (Green)',
-    ColorMode.tritanopia: 'Tritanopia (Blue)',
-    ColorMode.inverted: 'Inverted Colors',
-    ColorMode.grayscale: 'Grayscale',
+    ColorMode.none: 'none',
+    ColorMode.protanopia: 'protanopia (red)',
+    ColorMode.deuteranopia: 'deuteranopia (green)',
+    ColorMode.tritanopia: 'tritanopia (blue)',
+    ColorMode.inverted: 'inverted colors',
+    ColorMode.grayscale: 'grayscale',
   };
 
   static const Map<DensityOption, String> _densityNames = {
-    DensityOption.comfortable: 'Comfortable',
-    DensityOption.standard: 'Standard',
-    DensityOption.compact: 'Compact',
-  };
-
-  static const Map<DirectionOption, String> _directionNames = {
-    DirectionOption.auto: 'Automatic',
-    DirectionOption.ltr: 'Left to Right',
-    DirectionOption.rtl: 'Right to Left',
+    DensityOption.comfortable: 'comfortable',
+    DensityOption.standard: 'standard',
+    DensityOption.compact: 'compact',
   };
 
   Widget _dropdownItemText(String text) {
@@ -36,7 +31,7 @@ class VisualSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Visual')),
+      appBar: AppBar(title: const Text('visual')),
       body: ListenableBuilder(
         listenable: settings,
         builder: (context, _) {
@@ -44,7 +39,7 @@ class VisualSettingsPage extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8, bottom: 24),
             children: dividedTiles(context, [
               SwitchListTile(
-                title: const Text('Dark Mode'),
+                title: const Text('dark mode'),
                 secondary: Icon(
                   settings.themeMode == ThemeMode.dark
                       ? Icons.dark_mode
@@ -58,10 +53,10 @@ class VisualSettingsPage extends StatelessWidget {
 
               ListTile(
                 leading: const Icon(Icons.text_fields),
-                title: const Text('Text Size'),
+                title: const Text('text size'),
                 subtitle: MergeSemantics(
                   child: Semantics(
-                    label: 'Text Size',
+                    label: 'text size',
                     child: Slider(
                       value: settings.textScale,
                       min: 1.0,
@@ -77,50 +72,28 @@ class VisualSettingsPage extends StatelessWidget {
               ),
 
               SwitchListTile(
-                title: const Text('Bold Text'),
+                title: const Text('bold text'),
                 secondary: const Icon(Icons.format_bold),
                 value: settings.boldText,
                 onChanged: (value) => settings.boldText = value,
               ),
 
               SwitchListTile(
-                title: const Text('Icon Buttons'),
-                subtitle: const Text('Show actions as icons instead of text'),
+                title: const Text('icon buttons'),
+                subtitle: const Text(
+                  'show actions as icons instead of text',
+                ),
                 secondary: const Icon(Icons.smart_button),
                 value: settings.iconButtons,
                 onChanged: (value) => settings.iconButtons = value,
               ),
 
               ListTile(
-                leading: const Icon(Icons.format_textdirection_l_to_r),
-                title: const Text('Text Direction'),
-                subtitle: MergeSemantics(
-                  child: Semantics(
-                    label: 'Text Direction',
-                    child: DropdownButton<DirectionOption>(
-                      isExpanded: true,
-                      value: settings.direction,
-                      onChanged: (value) {
-                        if (value != null) settings.direction = value;
-                      },
-                      items: [
-                        for (final entry in _directionNames.entries)
-                          DropdownMenuItem(
-                            value: entry.key,
-                            child: _dropdownItemText(entry.value),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              ListTile(
                 leading: const Icon(Icons.density_medium),
-                title: const Text('Density'),
+                title: const Text('density'),
                 subtitle: MergeSemantics(
                   child: Semantics(
-                    label: 'Density',
+                    label: 'density',
                     child: DropdownButton<DensityOption>(
                       isExpanded: true,
                       value: settings.density,
@@ -141,10 +114,10 @@ class VisualSettingsPage extends StatelessWidget {
 
               ListTile(
                 leading: const Icon(Icons.palette),
-                title: const Text('Color Mode'),
+                title: const Text('color mode'),
                 subtitle: MergeSemantics(
                   child: Semantics(
-                    label: 'Color Mode',
+                    label: 'color mode',
                     child: DropdownButton<ColorMode>(
                       isExpanded: true,
                       value: settings.colorMode,

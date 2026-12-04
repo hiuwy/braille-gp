@@ -12,6 +12,7 @@ import 'package:braille_app/shared/action_button.dart';
 import 'package:braille_app/shared/config_row.dart';
 import 'package:braille_app/shared/device_status_banner.dart';
 import 'package:braille_app/shared/dot_grid.dart';
+import 'package:braille_app/library/scores_page.dart';
 
 class BrailleAlphabet {
   static const List<int> binaryLetterSums = [
@@ -126,13 +127,11 @@ class LearnTab extends StatefulWidget {
 class _LearnTabState extends State<LearnTab> {
   static const List<String> difficultyNames = ['easy', 'medium', 'hard'];
   static const List<String> difficultyDescriptions = [
-    'Shows the dots of every letter. 100 points per letter.',
-    'Shows the dots only when you go back to fix a letter. '
-        '150 points per letter.',
-    'No dot hints, and you can go back into finished words. '
-        '200 points per letter.',
+    'shows the dots for each letter, even before you enter it.',
+    'pressing backspace shows you the dots for each letter.',
+    'no hints. most points.',
   ];
-  static const List<int> wordAmountOptions = [1, 3, 5, 7];
+  static const List<int> wordAmountOptions = [3, 5, 7];
   static const List<String> modeNames = ['words', 'sentence'];
 
   bool awaitingFinishConfirmation = false;
@@ -156,7 +155,7 @@ class _LearnTabState extends State<LearnTab> {
   ];
 
   int difficulty = 0; // 0 = easy, 1 = medium, 2 = hard
-  int wordAmount = 1; // default select for word amount
+  int wordAmount = 3; // default select for word amount
   bool sentenceMode = false; // false = random words, true = one full sentence
   bool setupConfirmed = false;
   bool exerciseFinished = false;
@@ -279,7 +278,7 @@ class _LearnTabState extends State<LearnTab> {
       points = 0;
       wpm = 0;
       _correctLettersTyped = 0;
-      _exerciseStartTime = DateTime.now();
+      _exerciseStartTime = null;
       _awardedCleanWords.clear();
       answerResults.clear();
       pressedButtons.clear();
@@ -301,7 +300,7 @@ class _LearnTabState extends State<LearnTab> {
 
     final elapsedSeconds =
         DateTime.now().difference(startTime).inMilliseconds / 1000.0;
-    if (elapsedSeconds <= 0) return;
+    if (elapsedSeconds < 1) return;
 
     final minutes = elapsedSeconds / 60.0;
     final wordsTyped = _correctLettersTyped / 5.0;
@@ -360,7 +359,7 @@ class _LearnTabState extends State<LearnTab> {
     return true;
   }
 
-  void _finishExercise() {
+  Future<void> _finishExercise() async {
     setState(() {
       awaitingFinishConfirmation = false;
       exerciseFinished = true;
@@ -372,6 +371,32 @@ class _LearnTabState extends State<LearnTab> {
       }
     });
 
+    final totalLetters = randomisedText.replaceAll(' ', '').length;
+
+    final correctAnswers = _correctLettersTyped.clamp(0, totalLetters);
+    final wrongAnswers = totalLetters - correctAnswers;
+
+    final accuracy = totalLetters == 0
+        ? 0.0
+        : (correctAnswers / totalLetters) * 100;
+
+    try {
+      await ScoreStorage.saveScore(
+        ScoreRecord(
+          score: _finalScore,
+          accuracy: accuracy,
+          wpm: wpm.toDouble(),
+          difficulty: difficultyNames[difficulty],
+          mode: sentenceMode ? 'Sentence' : 'Words',
+          correctAnswers: correctAnswers,
+          wrongAnswers: wrongAnswers,
+          date: DateTime.now(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Failed to save exercise score: $e');
+    }
+
     _speak(
       "Exercise completed! Score $_finalScore, "
       "$wpm words per minute.",
@@ -380,10 +405,10 @@ class _LearnTabState extends State<LearnTab> {
 
   Future<void> submitBrailleButtons([int? receivedInteger]) async {
     if (!_canPlay) return;
+    _exerciseStartTime ??= DateTime.now();
 
-    // A second Submit finishes an exercise whose last letter was wrong.
     if (awaitingFinishConfirmation) {
-      _finishExercise();
+      await _finishExercise();
       return;
     }
 
@@ -442,8 +467,7 @@ class _LearnTabState extends State<LearnTab> {
     final lowerDots = receivedInteger != null ? " Lower all dots." : "";
 
     if (completedNow && isCorrect) {
-      // Correct final letter: finish immediately.
-      _finishExercise();
+      await _finishExercise();
     } else if (completedNow) {
       _speak(
         "$feedback.$lowerDots Press Submit again to finish, "
@@ -492,6 +516,7 @@ class _LearnTabState extends State<LearnTab> {
 
   void toggleDot(int dotBinaryValue) {
     if (!_canPlay) return;
+    _exerciseStartTime ??= DateTime.now();
 
     setState(() {
       if (pressedButtons.contains(dotBinaryValue)) {
@@ -650,42 +675,29 @@ class _LearnTabState extends State<LearnTab> {
     ];
   }
 
-  /// One short line per difficulty, under the difficulty options. The
-  /// selected one is highlighted.
   Widget _buildDifficultyDescriptions() {
     final scheme = Theme.of(context).colorScheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (int i = 0; i < difficultyNames.length; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: Semantics(
-              label:
-                  '${difficultyNames[i]}${i == difficulty ? ', selected' : ''}: '
-                  '${difficultyDescriptions[i]}',
-              excludeSemantics: true,
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${difficultyNames[i]}: ',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    TextSpan(text: difficultyDescriptions[i]),
-                  ],
-                ),
-                style: TextStyle(
-                  fontSize: 13,
-                  color: i == difficulty
-                      ? scheme.primary
-                      : scheme.onSurfaceVariant,
-                ),
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: Semantics(
+        key: ValueKey(difficulty),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: difficultyDescriptions[difficulty],
               ),
-            ),
+            ],
           ),
-      ],
+          key: ValueKey(difficulty),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11,
+            color: scheme.primary,
+          ),
+        ),
+      ),
     );
   }
 
@@ -705,47 +717,75 @@ class _LearnTabState extends State<LearnTab> {
                 Semantics(
                   header: true,
                   child: Text(
-                    'Exercise Complete',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                    'Finished!',
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 32),
                 Semantics(
                   liveRegion: true,
                   label: 'Final score $_finalScore points',
                   excludeSemantics: true,
-                  child: Text(
-                    'Score: $_finalScore',
-                    style: TextStyle(
-                      fontFamily: monoFont,
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.primary,
-                    ),
+                  child: Column(
+                    children: [
+                      Text(
+                        '$_finalScore',
+                        style: TextStyle(
+                          fontFamily: monoFont,
+                          fontSize: 56,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      Text(
+                        'points',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 24),
                 Semantics(
                   label: 'Typing speed $wpm words per minute',
                   excludeSemantics: true,
-                  child: Text(
-                    'Words per minute: $wpm',
-                    style: TextStyle(
-                      fontFamily: monoFont,
-                      fontSize: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    children: [
+                      Text(
+                        '$wpm',
+                        style: TextStyle(
+                          fontFamily: monoFont,
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        'words per minute',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 28),
-                ..._buildConfigRows(),
-                const SizedBox(height: 28),
-                ActionButton(
-                  icon: Icons.replay,
-                  label: 'Play Again',
-                  hint: 'Starts a new exercise with the options above',
-                  primary: true,
-                  onPressed: loadRandomWords,
+                const SizedBox(height: 40),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    ActionButton(
+                      icon: Icons.arrow_forward,
+                      label: 'Continue',
+                      hint: 'Starts a new exercise with the same options',
+                      primary: true,
+                      onPressed: loadRandomWords,
+                    ),
+                    ActionButton(
+                      icon: Icons.tune,
+                      label: 'Settings',
+                      hint: 'Opens the exercise setup: difficulty, mode and words',
+                      onPressed: openSetupOverlay,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -833,14 +873,6 @@ class _LearnTabState extends State<LearnTab> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  ActionButton(
-                    icon: Icons.refresh,
-                    label: sentenceMode ? 'New Sentence' : 'New Words',
-                    hint: sentenceMode
-                        ? 'Replaces the sentence and restarts the exercise'
-                        : 'Replaces the words and restarts the exercise',
-                    onPressed: loadRandomWords,
-                  ),
                   ActionButton(
                     icon: Icons.tune,
                     label: 'Settings',

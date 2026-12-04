@@ -94,16 +94,16 @@ class BrailleDevice extends ChangeNotifier {
   /// Short status for the UI and screen readers.
   String get statusText {
     if (!_isConnected) {
-      return _isScanning ? 'Searching for device' : 'Not connected';
+      return _isScanning ? 'searching for device' : 'Not connected';
     }
-    if (_awaitingAnswer) return 'Connected, checking answer';
+    if (_awaitingAnswer) return 'connected, checking answer';
     switch (_readiness) {
       case DeviceReadiness.ready:
-        return _answered ? 'Connected, waiting for device' : 'Connected, ready';
+        return _answered ? 'connected, waiting for device' : 'connected, ready';
       case DeviceReadiness.resetRequired:
-        return 'Connected, lower all six dots';
+        return 'connected, lower all six dots';
       case DeviceReadiness.unknown:
-        return 'Connected';
+        return 'connected';
     }
   }
 

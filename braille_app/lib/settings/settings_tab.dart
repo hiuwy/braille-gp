@@ -13,22 +13,22 @@ class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key, required this.settings, required this.device});
 
   String _visualSummary() {
-    final mode = settings.themeMode == ThemeMode.dark ? 'Dark' : 'Light';
+    final mode = settings.themeMode == ThemeMode.dark ? 'dark' : 'light';
     final size = (settings.textScale * 100).round();
     final bold = settings.boldText ? ', bold' : '';
-    return '$mode mode, Text size $size%$bold';
+    return '$mode mode, text size $size%$bold';
   }
 
   String _speechSummary() {
-    if (!settings.speechEnabled) return 'Speech off';
+    if (!settings.speechEnabled) return 'speech off';
 
     final speed = settings.speechRate.toStringAsFixed(2);
     final volume = (settings.speechVolume * 100).round();
-    return 'Speech on, Speed ${speed}x, Volume $volume%';
+    return 'speech on, speed ${speed}x, volume $volume%';
   }
 
   String _deviceSemantics() {
-    return 'Braille device. ${device.statusText}';
+    return 'braille device. ${device.statusText}';
   }
 
   void _open(BuildContext context, Widget page) {
@@ -51,7 +51,7 @@ class SettingsTab extends StatelessWidget {
                 label: _deviceSemantics(),
                 hint: device.isConnected
                     ? null
-                    : 'Tap to search for the braille device again',
+                    : 'tap to search for the braille device again',
                 onTap: device.scanForBrailleDevice,
                 excludeSemantics: true,
                 child: Card(
@@ -85,7 +85,7 @@ class SettingsTab extends StatelessWidget {
                         foregroundColor: Colors.white,
                       ),
                       child: Text(
-                        device.isConnected ? 'Connected' : 'Not found',
+                        device.isConnected ? 'connected' : 'not found',
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -109,8 +109,7 @@ class SettingsTab extends StatelessWidget {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   subtitle: const Text(
-                    'Shows the labels a screen reader reads and says them '
-                    'aloud when you tap',
+                    'shows the labels a screen reader reads and says them aloud'
                   ),
                   value: settings.screenReaderMode,
                   // The tile already reads as "switch, on/off".

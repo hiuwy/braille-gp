@@ -2,6 +2,11 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:accessibility_tools/accessibility_tools.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    as flutter_localizations;
+
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 
 import 'package:braille_app/core/tts.dart';
 import 'package:braille_app/core/app_settings.dart';
@@ -132,6 +137,14 @@ class _MyAppState extends State<MyApp> {
         return ScreenReader(
           enabled: settings.screenReaderMode,
           child: MaterialApp(
+            localizationsDelegates: [
+              flutter_localizations.GlobalMaterialLocalizations.delegate,
+              flutter_localizations.GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: const [
+              Locale('en'),
+            ],
             debugShowCheckedModeBanner: false,
             showSemanticsDebugger: settings.screenReaderMode,
             builder: (context, child) {

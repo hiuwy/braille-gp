@@ -9,7 +9,7 @@ class BrailleAlphabetPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Braille alphabet')),
+      appBar: AppBar(title: const Text('braille board')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -17,10 +17,10 @@ class BrailleAlphabetPage extends StatelessWidget {
             Semantics(
               label:
                   'Braille alphabet, 26 letters. '
-                  'Tap a letter to hear its dots',
+                  'tap a letter to hear its dots',
               excludeSemantics: true,
               child: Text(
-                'Tap a letter to hear its dots',
+                'tap a letter to hear its dots',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
