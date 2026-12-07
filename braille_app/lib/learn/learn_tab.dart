@@ -194,10 +194,30 @@ class _LearnTabState extends State<LearnTab> {
     }
   }
 
+  // The last thing the app said, so the Replay button can repeat it.
+  String _lastSpoken = "";
+
   void _speak(String message) {
+    _lastSpoken = message;
     if (_isSpeechEnabled) {
       textToSpeech(message);
     }
+  }
+
+  /// Repeats the last spoken message. If nothing was said yet, says the
+  /// current letter. Plays even with speech feedback off, because the user
+  /// asked for it.
+  void replaySound() {
+    if (!setupConfirmed) return;
+
+    String message = _lastSpoken;
+    if (message.isEmpty && currentLetterIndex < randomisedText.length) {
+      message =
+          "letter ${BrailleAlphabet.spokenLetter(randomisedText[currentLetterIndex])}";
+    }
+    if (message.isEmpty) return;
+
+    textToSpeech(message, force: true);
   }
 
   int get _finalScore {
@@ -295,7 +315,15 @@ class _LearnTabState extends State<LearnTab> {
     });
 
     if (setupConfirmed && randomisedText.isNotEmpty) {
-      _speak("letter ${BrailleAlphabet.spokenLetter(randomisedText[0])}");
+      final firstLetter =
+          "letter ${BrailleAlphabet.spokenLetter(randomisedText[0])}";
+
+      if (sentenceMode) {
+        // Read the whole sentence first so the user knows what they'll type.
+        _speak("The sentence is: $randomisedText. First, $firstLetter");
+      } else {
+        _speak(firstLetter);
+      }
     }
   }
 
@@ -568,6 +596,7 @@ class _LearnTabState extends State<LearnTab> {
     }
 
     String? spokenTarget;
+    String? dotsHint;
 
     setState(() {
       awaitingFinishConfirmation = false;
@@ -590,11 +619,22 @@ class _LearnTabState extends State<LearnTab> {
         randomisedText[currentLetterIndex],
       );
 
+      // Easy and medium also say which dots make the letter.
+      if (difficulty == 0 || difficulty == 1) {
+        dotsHint = BrailleAlphabet.describeDots(
+          randomisedText[currentLetterIndex].codeUnitAt(0) - 'a'.codeUnitAt(0),
+        );
+      }
+
       pressedButtons.clear();
     });
 
     if (spokenTarget != null) {
-      _speak("Backspace. Letter $spokenTarget");
+      _speak(
+        dotsHint != null
+            ? "Backspace. Letter $spokenTarget, $dotsHint"
+            : "Backspace. Letter $spokenTarget",
+      );
     }
   }
 
@@ -706,93 +746,127 @@ class _LearnTabState extends State<LearnTab> {
     );
   }
 
-  Widget _buildResultsContent(ColorScheme scheme, BoxConstraints constraints) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: max(0.0, constraints.maxHeight - 48),
-        ),
-        child: Center(
+  /// The results card, shown as a popup over the finished exercise. It
+  /// fades and grows in so the end of an exercise feels less abrupt.
+  Widget _buildResultsPopup(ColorScheme scheme) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        final progress = t.clamp(0.0, 1.0);
+        return Stack(
+          children: [
+            ModalBarrier(
+              dismissible: false,
+              color: scheme.scrim.withValues(alpha: 0.45 * progress),
+            ),
+            Center(
+              child: Opacity(
+                opacity: progress,
+                child: Transform.scale(
+                  scale: 0.85 + 0.15 * progress,
+                  child: child,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: 'Exercise results',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Finished!',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                Semantics(
-                  liveRegion: true,
-                  label: 'Final score $_finalScore points',
-                  excludeSemantics: true,
-                  child: Column(
-                    children: [
-                      Text(
-                        '$_finalScore',
-                        style: TextStyle(
-                          fontFamily: monoFont,
-                          fontSize: 56,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.primary,
-                        ),
-                      ),
-                      Text(
-                        'points',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Semantics(
-                  label: 'Typing speed $wpm words per minute',
-                  excludeSemantics: true,
-                  child: Column(
-                    children: [
-                      Text(
-                        '$wpm',
-                        style: TextStyle(
-                          fontFamily: monoFont,
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        'words per minute',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 40),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 12,
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Material(
+              color: scheme.surfaceContainerHigh,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    ActionButton(
-                      icon: Icons.arrow_forward,
-                      label: 'Continue',
-                      hint: 'Starts a new exercise with the same options',
-                      primary: true,
-                      onPressed: loadRandomWords,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Finished!',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
                     ),
-                    ActionButton(
-                      icon: Icons.tune,
-                      label: 'Settings',
-                      hint: 'Opens the exercise setup: difficulty, mode and words',
-                      onPressed: openSetupOverlay,
+                    const SizedBox(height: 32),
+                    Semantics(
+                      liveRegion: true,
+                      label: 'Final score $_finalScore points',
+                      excludeSemantics: true,
+                      child: Column(
+                        children: [
+                          Text(
+                            '$_finalScore',
+                            style: TextStyle(
+                              fontFamily: monoFont,
+                              fontSize: 56,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.primary,
+                            ),
+                          ),
+                          Text(
+                            'points',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Semantics(
+                      label: 'Typing speed $wpm words per minute',
+                      excludeSemantics: true,
+                      child: Column(
+                        children: [
+                          Text(
+                            '$wpm',
+                            style: TextStyle(
+                              fontFamily: monoFont,
+                              fontSize: 32,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                          Text(
+                            'words per minute',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 40),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        ActionButton(
+                          icon: Icons.arrow_forward,
+                          label: 'Continue',
+                          hint: 'Starts a new exercise with the same options',
+                          primary: true,
+                          onPressed: loadRandomWords,
+                        ),
+                        ActionButton(
+                          icon: Icons.tune,
+                          label: 'Settings',
+                          hint: 'Opens the exercise setup: difficulty, mode and words',
+                          onPressed: openSetupOverlay,
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -878,6 +952,12 @@ class _LearnTabState extends State<LearnTab> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
+                  ActionButton(
+                    icon: Icons.volume_up,
+                    label: 'Replay',
+                    hint: 'Says the last spoken message again',
+                    onPressed: replaySound,
+                  ),
                   ActionButton(
                     icon: Icons.tune,
                     label: 'Settings',
@@ -969,19 +1049,21 @@ class _LearnTabState extends State<LearnTab> {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final Widget activeBody = exerciseFinished
-              ? _buildResultsContent(scheme, constraints)
-              : _buildGameContent(scheme, constraints);
+          final Widget activeBody = _buildGameContent(scheme, constraints);
+          final bool showResults = setupConfirmed && exerciseFinished;
+          final bool blockGame = !setupConfirmed || exerciseFinished;
 
           return Stack(
             children: [
               AbsorbPointer(
-                absorbing: !setupConfirmed,
+                absorbing: blockGame,
                 child: ExcludeSemantics(
-                  excluding: !setupConfirmed,
+                  excluding: blockGame,
                   child: activeBody,
                 ),
               ),
+              if (showResults)
+                Positioned.fill(child: _buildResultsPopup(scheme)),
               if (!setupConfirmed) _buildSetupOverlay(scheme),
             ],
           );
