@@ -33,8 +33,6 @@ enum DeviceReadiness {
 class BrailleDevice extends ChangeNotifier {
   final FlutterReactiveBle _ble = FlutterReactiveBle();
 
-  static const String deviceName = 'BrailleLearner';
-
   static final _serviceUuid = Uuid.parse(
     '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
   );
@@ -135,15 +133,17 @@ class BrailleDevice extends ChangeNotifier {
   Future<void> scanForBrailleDevice() async {
     if (_disposed || _isConnected) return;
 
-    final permissions = await [
-      Permission.bluetoothScan,
-      Permission.bluetoothConnect,
-    ].request();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final permissions = await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+      ].request();
 
-    if (!permissions[Permission.bluetoothScan]!.isGranted ||
-        !permissions[Permission.bluetoothConnect]!.isGranted) {
-      debugPrint('bluetooth permissions not granted');
-      return;
+      if (!permissions[Permission.bluetoothScan]!.isGranted ||
+          !permissions[Permission.bluetoothConnect]!.isGranted) {
+        debugPrint('bluetooth permissions not granted');
+        return;
+      }
     }
 
     if (_ble.status != BleStatus.ready) {
@@ -151,7 +151,7 @@ class BrailleDevice extends ChangeNotifier {
       return;
     }
 
-    debugPrint('looking for $deviceName');
+    debugPrint('looking for Braille device service');
 
     await _scanSubscription?.cancel();
     _setScanning(true);
@@ -163,17 +163,16 @@ class BrailleDevice extends ChangeNotifier {
         )
         .listen(
           (device) {
-            debugPrint('found device called ${device.name}');
+            debugPrint(
+              'found BLE device ${device.name} (${device.id}) '
+              'with the Braille service',
+            );
+            _scanSubscription?.cancel();
+            _scanSubscription = null;
+            _setScanning(false);
+            _deviceId = device.id;
 
-            if (device.name == deviceName) {
-              _scanSubscription?.cancel();
-              _scanSubscription = null;
-              _setScanning(false);
-              _deviceId = device.id;
-
-              debugPrint('$deviceName found');
-              connectToBrailleDevice();
-            }
+            connectToBrailleDevice();
           },
           onError: (error, stack) {
             _setScanning(false);
