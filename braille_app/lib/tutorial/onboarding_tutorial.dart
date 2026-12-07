@@ -188,9 +188,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// -1 is the screen reader question, then one index per [_steps] entry.
   int _index = -1;
 
-  /// Whether the tutorial reads itself aloud. It is on by default, whatever
-  /// the screen reader setting is, and only the sound button turns it off.
-  bool _ttsOn = true;
+  /// Whether the tutorial reads itself aloud. This is the app's own
+  /// "speech feedback" setting (Settings > Text-to-Speech), so the tutorial
+  /// starts the way that switch is, and the sound button changes the same
+  /// switch. It does not depend on the screen reader.
+  bool get _ttsOn => SettingsScope.of(context).speechEnabled;
 
   bool get _isQuestion => _index < 0;
   bool get _isLast => _index == _steps.length - 1;
@@ -214,7 +216,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
     onScreenDoubleTap = _next;
-    textToSpeech(_question, force: true);
+    // The speech setting is read from the context, which is not ready yet.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isQuestion) _speak(_question);
+    });
   }
 
   @override
@@ -230,6 +235,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (now.difference(_lastMove) < _moveCooldown) return false;
     _lastMove = now;
     return true;
+  }
+
+  /// The only way this screen speaks. While the voice is off it does
+  /// nothing, so nothing can be pronounced by accident.
+  void _speak(String text) {
+    if (_ttsOn) textToSpeech(text, force: true);
   }
 
   String _spokenStep(int index) {
@@ -249,23 +260,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // Read the step after that, so the announcement does not cut it off.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _index == 0 && _ttsOn) {
-        textToSpeech(_spokenStep(0), force: true);
+        _speak(_spokenStep(0));
       }
     });
   }
 
   void _goTo(int index) {
     setState(() => _index = index);
-    if (_ttsOn) {
-      textToSpeech(_spokenStep(index), force: true);
-    }
+    _speak(_spokenStep(index));
   }
 
   /// The sound button: stops the voice, or turns it back on and reads the
   /// current page again.
   void _toggleTts() {
-    setState(() => _ttsOn = !_ttsOn);
-    if (_ttsOn) {
+    final settings = SettingsScope.of(context);
+    setState(() => settings.speechEnabled = !settings.speechEnabled);
+    if (settings.speechEnabled) {
       _repeat();
     } else {
       stopTextToSpeech();
@@ -297,19 +307,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _repeat() {
-    textToSpeech(_isQuestion ? _question : _spokenStep(_index), force: true);
+    _speak(_isQuestion ? _question : _spokenStep(_index));
   }
 
   void _finish() {
     if (_ttsOn) {
-      textToSpeech(
+      _speak(
         widget.isReplay
             ? 'Tutorial done. You are back in Settings.'
             : _screenReaderOn
             ? 'Tutorial done. You are on the Learn tab. '
                   'You can turn the screen reader off in Settings.'
             : 'Tutorial done. You are on the Learn tab.',
-        force: true,
       );
     } else {
       stopTextToSpeech();
