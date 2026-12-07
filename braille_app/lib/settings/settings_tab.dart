@@ -137,7 +137,7 @@ class SettingsTab extends StatelessWidget {
               ),
 
               SettingsMenuCard(
-                icon: Icons.help_outline,
+                icon: Icons.help,
                 title: 'Tutorial',
                 summary: 'how to use the app and the braille device',
                 hint: 'Opens the tutorial again',
