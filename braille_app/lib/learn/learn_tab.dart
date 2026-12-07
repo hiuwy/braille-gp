@@ -62,7 +62,8 @@ class BrailleAlphabet {
     if (numbers.length == 1) return "dot ${numbers.first}";
 
     final allButLast = numbers.sublist(0, numbers.length - 1).join(", ");
-    return "dots $allButLast and ${numbers.last}";
+    // The commas make the speech engine pause briefly between dot numbers.
+    return "dots $allButLast, and ${numbers.last}";
   }
 
   // How the speech engine should say each letter name. Most letters are

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
@@ -269,6 +270,49 @@ int get speechRequestCount => _sharedTts.requestCount;
 /// Stops any speech that is playing or being generated.
 Future<void> stopTextToSpeech() => _sharedTts.stop();
 
+/// Short silence added after a comma, colon or semicolon, in seconds.
+const double _commaPause = 0.12;
+
+/// Short silence added after the end of a sentence, in seconds.
+const double _sentencePause = 0.2;
+
+/// Piper runs short phrases together ("Letter eh. Dot 1." comes out as
+/// "eh-dot"), so the text is split after each punctuation mark, every piece
+/// is spoken on its own, and a short silence is put between the pieces.
+({Float32List samples, int sampleRate}) _generateWithPauses(
+  sherpa.OfflineTts engine,
+  String text,
+  double speed,
+) {
+  final parts = text
+      .split(RegExp(r'(?<=[.,!?;:])\s+'))
+      .map((part) => part.trim())
+      .where((part) => part.replaceAll(RegExp(r'[.,!?;:]'), '').isNotEmpty)
+      .toList();
+  if (parts.isEmpty) parts.add(text);
+
+  final pieces = <Float32List>[];
+  var sampleRate = 0;
+  for (var i = 0; i < parts.length; i++) {
+    final audio = engine.generate(text: parts[i], sid: 0, speed: speed);
+    sampleRate = audio.sampleRate;
+    pieces.add(audio.samples);
+    if (i < parts.length - 1) {
+      final sentenceEnd = RegExp(r'[.!?]$').hasMatch(parts[i]);
+      final seconds = (sentenceEnd ? _sentencePause : _commaPause) / speed;
+      pieces.add(Float32List((seconds * sampleRate).round()));
+    }
+  }
+
+  final samples = Float32List(pieces.fold<int>(0, (sum, p) => sum + p.length));
+  var offset = 0;
+  for (final piece in pieces) {
+    samples.setAll(offset, piece);
+    offset += piece.length;
+  }
+  return (samples: samples, sampleRate: sampleRate);
+}
+
 /// Entry point of the background isolate: loads Piper once, then serves
 /// requests of the form `[text, outputPath, replyPort]` until it gets `null`.
 void _ttsWorker(List<Object?> arguments) {
@@ -316,7 +360,7 @@ void _ttsWorker(List<Object?> arguments) {
     final reply = request[2] as SendPort;
     final speed = request[3] as double;
     try {
-      final audio = engine.generate(text: text, sid: 0, speed: speed);
+      final audio = _generateWithPauses(engine, text, speed);
       if (audio.samples.isEmpty) throw StateError('Piper generated no audio.');
       if (!sherpa.writeWave(
         filename: output,
