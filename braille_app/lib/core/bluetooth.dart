@@ -33,6 +33,8 @@ enum DeviceReadiness {
 class BrailleDevice extends ChangeNotifier {
   final FlutterReactiveBle _ble = FlutterReactiveBle();
 
+  static const _deviceName = 'BrailleLearner';
+
   static final _serviceUuid = Uuid.parse(
     '4fafc201-1fb5-459e-8fcc-c5c9c331914b',
   );
@@ -158,14 +160,19 @@ class BrailleDevice extends ChangeNotifier {
 
     _scanSubscription = _ble
         .scanForDevices(
-          withServices: [_serviceUuid],
+          withServices: [],
           scanMode: ScanMode.lowLatency,
         )
         .listen(
           (device) {
+            if (device.name != _deviceName &&
+                !device.serviceUuids.contains(_serviceUuid)) {
+              return;
+            }
+
             debugPrint(
               'found BLE device ${device.name} (${device.id}) '
-              'with the Braille service',
+              'with the Braille service or device name',
             );
             _scanSubscription?.cancel();
             _scanSubscription = null;
