@@ -5,6 +5,7 @@ import 'package:braille_app/core/bluetooth.dart';
 import 'package:braille_app/settings/settings_widgets.dart';
 import 'package:braille_app/settings/speech_settings_page.dart';
 import 'package:braille_app/settings/visual_settings_page.dart';
+import 'package:braille_app/tutorial/onboarding_tutorial.dart';
 
 class SettingsTab extends StatelessWidget {
   final AppSettings settings;
@@ -133,6 +134,21 @@ class SettingsTab extends StatelessWidget {
                 hint: 'Opens speech on or off, speed and volume',
                 onTap: () =>
                     _open(context, SpeechSettingsPage(settings: settings)),
+              ),
+
+              SettingsMenuCard(
+                icon: Icons.help_outline,
+                title: 'Tutorial',
+                summary: 'how to use the app and the braille device',
+                hint: 'Opens the tutorial again',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (routeContext) => OnboardingScreen(
+                      isReplay: true,
+                      onDone: () => Navigator.of(routeContext).pop(),
+                    ),
+                  ),
+                ),
               ),
             ],
           );

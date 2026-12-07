@@ -72,7 +72,14 @@ const List<_TutorialPage> _pages = [
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onDone;
 
-  const OnboardingScreen({super.key, required this.onDone});
+  /// True when opened again from Settings rather than on first launch.
+  final bool isReplay;
+
+  const OnboardingScreen({
+    super.key,
+    required this.onDone,
+    this.isReplay = false,
+  });
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -176,8 +183,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _finish() {
     if (_screenReaderOn) {
       textToSpeech(
-        'Tutorial done. You are on the Learn tab. '
-        'You can turn the screen reader off in Settings.',
+        widget.isReplay
+            ? 'Tutorial done. You are back in Settings.'
+            : 'Tutorial done. You are on the Learn tab. '
+                  'You can turn the screen reader off in Settings.',
         force: true,
       );
     } else {
