@@ -197,9 +197,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   bool get _isQuestion => _index < 0;
   bool get _isLast => _index == _steps.length - 1;
 
-  /// With the screen reader on, a tap on a button already presses it, so
-  /// double-tapping a button would move twice. Moves this close together
-  /// are treated as one.
+  /// Guards against moving twice from one gesture (for example a double tap
+  /// that also lands on a button). Moves this close together are treated
+  /// as one.
   static const Duration _moveCooldown = Duration(milliseconds: 700);
   DateTime _lastMove = DateTime.fromMillisecondsSinceEpoch(0);
 
