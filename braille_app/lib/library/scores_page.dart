@@ -285,7 +285,7 @@ class _ScoresPageState extends State<ScoresPage> {
             Expanded(
               child: _buildStatCard(
                 title: 'average points',
-                value: _averagePoints(scores).toStringAsFixed(1),
+                value: _averagePoints(scores).toStringAsFixed(0),
                 icon: Icons.star,
               ),
             ),
@@ -492,7 +492,6 @@ class _ScoresPageState extends State<ScoresPage> {
               ),
               lineBarsData: [lineBar],
 
-              // Permanently show a small "tooltip" above each point as its label.
               showingTooltipIndicators: [
                 for (var i = 0; i < count; i++)
                   if (showLabel(i))
@@ -505,7 +504,7 @@ class _ScoresPageState extends State<ScoresPage> {
                 touchTooltipData: LineTouchTooltipData(
                   getTooltipColor: (_) => Colors.transparent,
                   tooltipPadding: EdgeInsets.zero,
-                  tooltipMargin: 6,
+                  tooltipMargin: 10,
                   fitInsideHorizontally: true,
                   fitInsideVertically: true,
                   getTooltipItems: (touchedSpots) => touchedSpots.map((spot) {
