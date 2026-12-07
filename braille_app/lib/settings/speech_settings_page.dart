@@ -82,7 +82,7 @@ class SpeechSettingsPage extends StatelessWidget {
                     minimumSize: const Size(48, 48),
                   ),
                   onPressed: settings.speechEnabled
-                      ? () => textToSpeech("Letter ay. Dot 1.")
+                      ? () => textToSpeech("Letter eh. Dot 1.")
                       : null,
                   child: const Text('play', semanticsLabel: 'Play test speech'),
                 ),

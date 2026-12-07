@@ -65,33 +65,37 @@ class BrailleAlphabet {
     return "dots $allButLast and ${numbers.last}";
   }
 
+  // How the speech engine should say each letter name. Most letters are
+  // written as capitals, which the engine reads as letter names. "A" and "I"
+  // would be read as the words "a" and "I" mid-sentence, so they are spelled
+  // out ("eh", "eye"). Checked against the Piper/espeak phonemes.
   static const List<String> spokenNames = [
-    "ay",
-    "bee",
-    "see",
-    "dee",
-    "ee",
-    "eff",
-    "jee",
-    "aitch",
+    "eh",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
     "eye",
-    "jay",
-    "kay",
-    "el",
-    "em",
-    "en",
-    "oh",
-    "pee",
-    "cue",
-    "are",
-    "ess",
-    "tee",
-    "you",
-    "vee",
-    "double you",
-    "ex",
-    "why",
-    "zee",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z",
   ];
 
   static String spokenLetter(String letter) {
