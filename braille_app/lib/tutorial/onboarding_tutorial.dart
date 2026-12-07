@@ -4,10 +4,8 @@ import 'package:braille_app/core/screen_reader.dart';
 import 'package:braille_app/core/settings_scope.dart';
 import 'package:braille_app/core/tts.dart';
 
-/// The tabs of the real app, mirrored in the small preview.
 enum _Tab { library, learn, settings }
 
-/// The parts of the preview that a step can highlight.
 enum _Target {
   device,
   screenReader,
@@ -22,8 +20,6 @@ enum _Target {
   points,
 }
 
-/// One step of the tour: which tab is shown, what is highlighted, and what
-/// is shown and said about it.
 class _Step {
   final _Tab tab;
   final _Target target;
@@ -454,20 +450,23 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       children: [
         Expanded(
           flex: 5,
-          child: Center(
-            // The preview is only visual; the caption carries the meaning.
-            child: ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: _PhoneFrame(
-                  child: _MockApp(
-                    tab: step.tab,
-                    target: step.target,
-                    pulse: _pulse,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Center(
+                child: ExcludeSemantics(
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: _PhoneFrame(
+                      child: _MockApp(
+                        tab: step.tab,
+                        target: step.target,
+                        pulse: _pulse,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 12),
@@ -604,7 +603,12 @@ class _PhoneFrame extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: ColoredBox(color: scheme.surface, child: child),
+        child: MediaQuery.withNoTextScaling(
+          child: ColoredBox(
+            color: scheme.surface,
+            child: child,
+          ),
+        ),
       ),
     );
   }

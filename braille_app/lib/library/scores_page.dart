@@ -337,7 +337,6 @@ class _ScoresPageState extends State<ScoresPage> {
       color: scheme.onSurfaceVariant,
     );
 
-    // Filter by the selected difficulty, oldest first.
     final activityScores = scores
         .where(_isLearnRecord)
         .where(
@@ -348,28 +347,29 @@ class _ScoresPageState extends State<ScoresPage> {
         .toList()
       ..sort((a, b) => a.date.compareTo(b.date));
 
-    final filterChips = SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<String>(
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          textStyle: theme.textTheme.labelMedium,
-          // Lighter outline around and between the segments.
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
-        segments: const [
-          ButtonSegment(value: 'overall', label: Text('overall')),
-          ButtonSegment(value: 'easy', label: Text('easy')),
-          ButtonSegment(value: 'medium', label: Text('medium')),
-          ButtonSegment(value: 'hard', label: Text('hard')),
-        ],
-        selected: {_graphFilter},
-        onSelectionChanged: (selection) =>
-            setState(() => _graphFilter = selection.first),
-      ),
-    );
+      final filters = [
+        ('overall', 'overall'),
+        ('easy', 'easy'),
+        ('medium', 'medium'),
+        ('hard', 'hard'),
+      ];
+
+      final filterChips = Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: filters.map((filter) {
+          final selected = _graphFilter == filter.$1;
+
+          return ChoiceChip(
+            label: Text(filter.$2),
+            selected: selected,
+            showCheckmark: false,
+            onSelected: (_) {
+              setState(() => _graphFilter = filter.$1);
+            },
+          );
+        }).toList(),
+      );
 
     Widget cardBody;
 

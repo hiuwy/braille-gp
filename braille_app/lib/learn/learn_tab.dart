@@ -744,9 +744,6 @@ class _LearnTabState extends State<LearnTab> {
     );
   }
 
-  /// The finished window. It uses the same card as the "Choose Setup"
-  /// overlay (width, surface, elevation, corners, padding, title style and
-  /// ActionButtons), with the results as tonal stat tiles.
   Widget _buildResultsPopup(ColorScheme scheme) {
     final totalLetters = randomisedText.replaceAll(' ', '').length;
     final correctLetters = _correctLettersTyped.clamp(0, totalLetters);
@@ -805,26 +802,28 @@ class _LearnTabState extends State<LearnTab> {
                         liveRegion: true,
                       ),
                       const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _ResultStat(
-                              value: wpm.toStringAsFixed(1),
-                              label: 'words per minute',
-                              semanticsLabel:
-                                  'Typing speed ${wpm.toStringAsFixed(1)} '
-                                  'words per minute',
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _ResultStat(
+                                value: wpm.toStringAsFixed(1),
+                                label: 'words per minute',
+                                semanticsLabel:
+                                    'Typing speed ${wpm.toStringAsFixed(1)} words per minute',
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _ResultStat(
-                              value: '$accuracy%',
-                              label: 'accuracy',
-                              semanticsLabel: 'Accuracy $accuracy percent',
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _ResultStat(
+                                value: '$accuracy%',
+                                label: 'accuracy',
+                                semanticsLabel: 'Accuracy $accuracy percent',
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       // Same small primary-coloured style as the difficulty
@@ -869,105 +868,118 @@ class _LearnTabState extends State<LearnTab> {
     );
   }
 
+ 
   Widget _buildGameContent(ColorScheme scheme, BoxConstraints constraints) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: max(0.0, constraints.maxHeight - 48),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DeviceStatusBanner(device: widget.device),
-              Semantics(
-                label: _exerciseTextSemantics(),
-                excludeSemantics: true,
-                child: Text.rich(
-                  TextSpan(
-                    children: List.generate(randomisedText.length, (index) {
-                      return TextSpan(
-                        text: randomisedText[index],
-                        style: TextStyle(
-                          fontFamily: monoFont,
-                          fontSize: 32,
-                          fontWeight: FontWeight.w500,
-                          height: 1.5,
-                          color: _letterColor(scheme, index),
-                          decoration: _letterDecoration(index),
-                          decorationColor: index == currentLetterIndex
-                              ? scheme.primary
-                              : scheme.error,
-                          decorationThickness: 3,
+    return LayoutBuilder(
+      builder: (context, viewportConstraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: max(
+                0.0,
+                viewportConstraints.maxHeight - 48,
+              ),
+            ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DeviceStatusBanner(device: widget.device),
+
+                  Semantics(
+                    label: _exerciseTextSemantics(),
+                    excludeSemantics: true,
+                    child: Text.rich(
+                      TextSpan(
+                        children: List.generate(
+                          randomisedText.length,
+                          (index) {
+                            return TextSpan(
+                              text: randomisedText[index],
+                              style: TextStyle(
+                                fontFamily: monoFont,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w500,
+                                height: 1.5,
+                                color: _letterColor(scheme, index),
+                                decoration: _letterDecoration(index),
+                                decorationColor:
+                                    index == currentLetterIndex
+                                        ? scheme.primary
+                                        : scheme.error,
+                                decorationThickness: 3,
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    }),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              DotGrid(
-                pressed: pressedButtons,
-                highlighted: correctButtons,
-                onTap: toggleDot,
-              ),
-
-              const SizedBox(height: 32),
-
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  ActionButton(
-                    icon: Icons.backspace_outlined,
-                    label: 'Backspace',
-                    hint: 'Goes back to the previous letter',
-                    onPressed: goBackOneLetter,
-                  ),
-                  ActionButton(
-                    icon: Icons.check,
-                    label: 'Submit',
-                    hint: 'Checks the dots you raised against the current letter',
-                    primary: true,
-                    onPressed: () => submitBrailleButtons(),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  if (_isSpeechEnabled)
-                    ActionButton(
-                      icon: Icons.replay,
-                      label: 'Replay',
-                      hint: 'Says the last spoken message again',
-                      onPressed: replaySound,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                  ActionButton(
-                    icon: Icons.tune,
-                    label: 'Settings',
-                    hint:
-                        'Opens the exercise setup: difficulty, mode and words',
-                    onPressed: openSetupOverlay,
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  DotGrid(
+                    pressed: pressedButtons,
+                    highlighted: correctButtons,
+                    onTap: toggleDot,
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      ActionButton(
+                        icon: Icons.backspace_outlined,
+                        label: 'Backspace',
+                        hint: 'Goes back to the previous letter',
+                        onPressed: goBackOneLetter,
+                      ),
+                      ActionButton(
+                        icon: Icons.check,
+                        label: 'Submit',
+                        hint: 'Checks the dots you raised against the current letter',
+                        primary: true,
+                        onPressed: () => submitBrailleButtons(),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 32),
+
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      if (_isSpeechEnabled)
+                        ActionButton(
+                          icon: Icons.replay,
+                          label: 'Replay',
+                          hint: 'Says the last spoken message again',
+                          onPressed: replaySound,
+                        ),
+                      ActionButton(
+                        icon: Icons.tune,
+                        label: 'Settings',
+                        hint: 'Opens the exercise setup: difficulty, mode and words',
+                        onPressed: openSetupOverlay,
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
+
 
   Widget _buildSetupOverlay(ColorScheme scheme) {
     return Stack(
@@ -1042,27 +1054,42 @@ class _LearnTabState extends State<LearnTab> {
     final scheme = Theme.of(context).colorScheme;
 
     return SafeArea(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final Widget activeBody = _buildGameContent(scheme, constraints);
-          final bool showResults = setupConfirmed && exerciseFinished;
-          final bool blockGame = !setupConfirmed || exerciseFinished;
+      child: SizedBox.expand(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final Widget activeBody =
+                _buildGameContent(scheme, constraints);
 
-          return Stack(
-            children: [
-              AbsorbPointer(
-                absorbing: blockGame,
-                child: ExcludeSemantics(
-                  excluding: blockGame,
-                  child: activeBody,
+            final bool showResults =
+                setupConfirmed && exerciseFinished;
+
+            final bool blockGame =
+                !setupConfirmed || exerciseFinished;
+
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                AbsorbPointer(
+                  absorbing: blockGame,
+                  child: ExcludeSemantics(
+                    excluding: blockGame,
+                    child: activeBody,
+                  ),
                 ),
-              ),
-              if (showResults)
-                Positioned.fill(child: _buildResultsPopup(scheme)),
-              if (!setupConfirmed) _buildSetupOverlay(scheme),
-            ],
-          );
-        },
+
+                if (showResults)
+                  Positioned.fill(
+                    child: _buildResultsPopup(scheme),
+                  ),
+
+                if (!setupConfirmed)
+                  Positioned.fill(
+                    child: _buildSetupOverlay(scheme),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -1093,6 +1120,7 @@ class _ResultStat extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         width: double.infinity,
+        height: null,
         padding: EdgeInsets.symmetric(
           vertical: large ? 20 : 14,
           horizontal: 12,
@@ -1103,6 +1131,7 @@ class _ResultStat extends StatelessWidget {
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             FittedBox(
               fit: BoxFit.scaleDown,
