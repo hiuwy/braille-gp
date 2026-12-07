@@ -356,6 +356,8 @@ class _ScoresPageState extends State<ScoresPage> {
           visualDensity: VisualDensity.compact,
           padding: const EdgeInsets.symmetric(horizontal: 4),
           textStyle: theme.textTheme.labelMedium,
+          // Lighter outline around and between the segments.
+          side: BorderSide(color: scheme.outlineVariant),
         ),
         segments: const [
           ButtonSegment(value: 'overall', label: Text('overall')),
@@ -458,7 +460,7 @@ class _ScoresPageState extends State<ScoresPage> {
                 drawVerticalLine: false,
                 horizontalInterval: yInterval,
                 getDrawingHorizontalLine: (_) => FlLine(
-                  color: scheme.outlineVariant.withOpacity(0.5),
+                  color: scheme.outlineVariant.withOpacity(0.3),
                   strokeWidth: 1,
                   dashArray: [4, 4],
                 ),

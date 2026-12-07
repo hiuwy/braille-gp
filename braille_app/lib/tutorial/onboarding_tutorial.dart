@@ -138,8 +138,8 @@ const List<_Step> _steps = [
     title: 'Points',
     body:
         'Each correct letter gives you points, and words with no mistakes '
-        'give bonus points. At the end you hear your score and your words '
-        'per minute.',
+        'give bonus points. At the end you hear your score and your '
+        'typing speed.',
   ),
 
   // Replay

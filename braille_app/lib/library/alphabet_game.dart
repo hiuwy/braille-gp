@@ -511,26 +511,30 @@ class _AlphabetGamePageState extends State<AlphabetGamePage> {
 
               const SizedBox(height: 24),
 
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
+              Column(
                 children: [
-                  ActionButton(
-                    icon: Icons.check,
-                    label: 'submit',
-                    hint: 'checks the dots you raised against the letter',
-                    primary: true,
-                    onPressed: submit,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ActionButton(
+                        icon: Icons.lightbulb_outline,
+                        label: 'hint',
+                        hint:
+                            'shows and says the dots of this letter. '
+                            'the letter counts as missed',
+                        onPressed: useHint,
+                      ),
+                      const SizedBox(width: 12),
+                      ActionButton(
+                        icon: Icons.check,
+                        label: 'submit',
+                        hint: 'checks the dots you raised against the letter',
+                        primary: true,
+                        onPressed: submit,
+                      ),
+                    ],
                   ),
-                  ActionButton(
-                    icon: Icons.lightbulb_outline,
-                    label: 'hint',
-                    hint:
-                        'shows and says the dots of this letter. '
-                        'the letter counts as missed',
-                    onPressed: useHint,
-                  ),
+                  const SizedBox(height: 12),
                   ActionButton(
                     icon: Icons.flag_outlined,
                     label: 'finish',
