@@ -4,10 +4,8 @@ import 'package:braille_app/core/screen_reader.dart';
 import 'package:braille_app/core/settings_scope.dart';
 import 'package:braille_app/core/tts.dart';
 
-/// The tabs of the real app, mirrored in the small preview.
 enum _Tab { library, learn, settings }
 
-/// The parts of the preview that a step can highlight.
 enum _Target {
   device,
   screenReader,
@@ -22,8 +20,6 @@ enum _Target {
   points,
 }
 
-/// One step of the tour: which tab is shown, what is highlighted, and what
-/// is shown and said about it.
 class _Step {
   final _Tab tab;
   final _Target target;
@@ -138,8 +134,8 @@ const List<_Step> _steps = [
     title: 'Points',
     body:
         'Each correct letter gives you points, and words with no mistakes '
-        'give bonus points. At the end you hear your score and your words '
-        'per minute.',
+        'give bonus points. At the end you hear your score and your '
+        'typing speed.',
   ),
 
   // Replay
@@ -188,16 +184,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// -1 is the screen reader question, then one index per [_steps] entry.
   int _index = -1;
 
-  /// Whether the tutorial reads itself aloud. It is on by default, whatever
-  /// the screen reader setting is, and only the sound button turns it off.
-  bool _ttsOn = true;
+  /// Whether the tutorial reads itself aloud. This is the app's own
+  /// "speech feedback" setting (Settings > Text-to-Speech), so the tutorial
+  /// starts the way that switch is, and the sound button changes the same
+  /// switch. It does not depend on the screen reader.
+  bool get _ttsOn => SettingsScope.of(context).speechEnabled;
 
   bool get _isQuestion => _index < 0;
   bool get _isLast => _index == _steps.length - 1;
 
-  /// With the screen reader on, a tap on a button already presses it, so
-  /// double-tapping a button would move twice. Moves this close together
-  /// are treated as one.
+  /// Guards against moving twice from one gesture (for example a double tap
+  /// that also lands on a button). Moves this close together are treated
+  /// as one.
   static const Duration _moveCooldown = Duration(milliseconds: 700);
   DateTime _lastMove = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -214,7 +212,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       duration: const Duration(milliseconds: 1100),
     )..repeat(reverse: true);
     onScreenDoubleTap = _next;
-    textToSpeech(_question, force: true);
+    // The speech setting is read from the context, which is not ready yet.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isQuestion) _speak(_question);
+    });
   }
 
   @override
@@ -230,6 +231,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (now.difference(_lastMove) < _moveCooldown) return false;
     _lastMove = now;
     return true;
+  }
+
+  /// The only way this screen speaks. While the voice is off it does
+  /// nothing, so nothing can be pronounced by accident.
+  void _speak(String text) {
+    if (_ttsOn) textToSpeech(text, force: true);
   }
 
   String _spokenStep(int index) {
@@ -249,23 +256,22 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // Read the step after that, so the announcement does not cut it off.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _index == 0 && _ttsOn) {
-        textToSpeech(_spokenStep(0), force: true);
+        _speak(_spokenStep(0));
       }
     });
   }
 
   void _goTo(int index) {
     setState(() => _index = index);
-    if (_ttsOn) {
-      textToSpeech(_spokenStep(index), force: true);
-    }
+    _speak(_spokenStep(index));
   }
 
   /// The sound button: stops the voice, or turns it back on and reads the
   /// current page again.
   void _toggleTts() {
-    setState(() => _ttsOn = !_ttsOn);
-    if (_ttsOn) {
+    final settings = SettingsScope.of(context);
+    setState(() => settings.speechEnabled = !settings.speechEnabled);
+    if (settings.speechEnabled) {
       _repeat();
     } else {
       stopTextToSpeech();
@@ -297,19 +303,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _repeat() {
-    textToSpeech(_isQuestion ? _question : _spokenStep(_index), force: true);
+    _speak(_isQuestion ? _question : _spokenStep(_index));
   }
 
   void _finish() {
     if (_ttsOn) {
-      textToSpeech(
+      _speak(
         widget.isReplay
             ? 'Tutorial done. You are back in Settings.'
             : _screenReaderOn
             ? 'Tutorial done. You are on the Learn tab. '
                   'You can turn the screen reader off in Settings.'
             : 'Tutorial done. You are on the Learn tab.',
-        force: true,
       );
     } else {
       stopTextToSpeech();
@@ -445,20 +450,23 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       children: [
         Expanded(
           flex: 5,
-          child: Center(
-            // The preview is only visual; the caption carries the meaning.
-            child: ExcludeSemantics(
-              child: FittedBox(
-                fit: BoxFit.contain,
-                child: _PhoneFrame(
-                  child: _MockApp(
-                    tab: step.tab,
-                    target: step.target,
-                    pulse: _pulse,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return Center(
+                child: ExcludeSemantics(
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: _PhoneFrame(
+                      child: _MockApp(
+                        tab: step.tab,
+                        target: step.target,
+                        pulse: _pulse,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 12),
@@ -595,7 +603,12 @@ class _PhoneFrame extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: ColoredBox(color: scheme.surface, child: child),
+        child: MediaQuery.withNoTextScaling(
+          child: ColoredBox(
+            color: scheme.surface,
+            child: child,
+          ),
+        ),
       ),
     );
   }
