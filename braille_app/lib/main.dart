@@ -138,7 +138,7 @@ class _MyAppState extends State<MyApp> {
           enabled: settings.screenReaderMode,
           child: MaterialApp(
             localizationsDelegates: [
-              flutter_localizations.GlobalMaterialLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
               flutter_localizations.GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],

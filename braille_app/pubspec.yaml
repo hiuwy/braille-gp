@@ -47,6 +47,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
+  cupertino_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
