@@ -116,12 +116,22 @@ class BrailleDevice extends ChangeNotifier {
   Timer? _reconnectTimer;
 
   final _pressController = StreamController<int>.broadcast();
+  final _backspaceController = StreamController<void>.broadcast();
 
   /// Dot masks submitted on the physical device. Whoever handles one must
   /// call [sendBrailleResult] with the verdict.
   Stream<int> get onPress => _pressController.stream;
 
+  /// The Reset button was pressed while the device was READY and no answer
+  /// was pending. Screens treat this like Backspace (go back one letter).
+  ///
+  /// The firmware has no dedicated byte for this: Reset in READY moves it to
+  /// WAITING_DOTS_DOWN, so it reports `0x04` straight after `0x03` without a
+  /// Mask in between. That transition only happens on a Reset press.
+  Stream<void> get onBackspace => _backspaceController.stream;
+
   void start() {
+    if (_disposed) return;
     _statusSub?.cancel();
     _statusSub = _ble.statusStream.listen((status) {
       CrashLog.log('BLE', 'BLE status: $status');
@@ -148,6 +158,9 @@ class BrailleDevice extends ChangeNotifier {
       }
     }
 
+    // The permission dialog can outlive the app's root widget.
+    if (_disposed || _isConnected) return;
+
     if (_ble.status != BleStatus.ready) {
       debugPrint('bluetooth status: ${_ble.status}');
       return;
@@ -165,6 +178,7 @@ class BrailleDevice extends ChangeNotifier {
         )
         .listen(
           (device) {
+            if (_disposed) return;
             if (device.name != _deviceName &&
                 !device.serviceUuids.contains(_serviceUuid)) {
               return;
@@ -207,6 +221,7 @@ class BrailleDevice extends ChangeNotifier {
         )
         .listen(
           (update) {
+            if (_disposed) return;
             CrashLog.log(
               'BLE',
               'Connection state: ${update.connectionState}'
@@ -224,6 +239,7 @@ class BrailleDevice extends ChangeNotifier {
             }
           },
           onError: (error, stack) {
+            if (_disposed) return;
             CrashLog.error('BLE', 'Connection error: $error', stack);
             _onDisconnected();
           },
@@ -231,6 +247,7 @@ class BrailleDevice extends ChangeNotifier {
   }
 
   Future<void> _onConnected() async {
+    if (_disposed) return;
     _isConnected = true;
     _resetProtocolState();
     notifyListeners();
@@ -244,6 +261,7 @@ class BrailleDevice extends ChangeNotifier {
   }
 
   void _onDisconnected() {
+    if (_disposed) return;
     final wasConnected = _isConnected;
 
     _maskSubscription?.cancel();
@@ -310,6 +328,7 @@ class BrailleDevice extends ChangeNotifier {
   }
 
   void _onMask(int mask) {
+    if (_disposed || !_isConnected) return;
     CrashLog.log('BLE', 'Received mask: $mask');
 
     // Never process a second submission before the device is ready again.
@@ -323,13 +342,13 @@ class BrailleDevice extends ChangeNotifier {
 
     _answerTimer?.cancel();
     _answerTimer = Timer(_answerTimeout, () {
-      if (_awaitingAnswer) {
+      if (!_disposed && _awaitingAnswer) {
         CrashLog.log('BLE', 'No screen answered mask $mask, sending incorrect');
         sendBrailleResult(false);
       }
     });
 
-    _pressController.add(mask);
+    if (!_pressController.isClosed) _pressController.add(mask);
   }
 
   /// State notifications: READY or RESET REQUIRED.
@@ -352,29 +371,51 @@ class BrailleDevice extends ChangeNotifier {
 
     try {
       final data = await _ble.readCharacteristic(_characteristic(_stateUuid));
+      if (_disposed || !_isConnected) return;
       _onState(data);
     } catch (error, stack) {
+      if (_disposed) return;
       CrashLog.error('BLE', 'Could not read state: $error', stack);
     }
   }
 
   void _onState(List<int> data) {
-    if (data.length != 1) return;
+    if (_disposed || !_isConnected || data.length != 1) return;
 
     final value = data[0];
-    CrashLog.log('BLE', 'Device state: $value');
+    final previous = _readiness;
+    final wasPending = answerPending;
 
+    final DeviceReadiness next;
     switch (value) {
       case _stateReady:
-        _readiness = DeviceReadiness.ready;
-        // Only a READY after our answer finishes the previous submission.
-        // A stale READY while an answer is still being worked out does not.
-        _answered = false;
+        next = DeviceReadiness.ready;
       case _stateResetRequired:
-        _readiness = DeviceReadiness.resetRequired;
+        next = DeviceReadiness.resetRequired;
       default:
         CrashLog.log('BLE', 'Unknown state byte: $value');
         return;
+    }
+
+    // Only a READY after our answer finishes the previous submission.
+    // A stale READY while an answer is still being worked out does not.
+    if (next == DeviceReadiness.ready) _answered = false;
+
+    // The initial read and a notification can deliver the same byte twice;
+    // only rebuild listeners when something actually changed.
+    final changed = next != previous || wasPending != answerPending;
+    if (!changed) return;
+
+    CrashLog.log('BLE', 'Device state: $value');
+    _readiness = next;
+
+    // READY -> RESET REQUIRED with nothing submitted: Reset was pressed.
+    if (previous == DeviceReadiness.ready &&
+        next == DeviceReadiness.resetRequired &&
+        !wasPending &&
+        !_backspaceController.isClosed) {
+      CrashLog.log('BLE', 'Reset pressed while ready: backspace');
+      _backspaceController.add(null);
     }
 
     notifyListeners();
@@ -406,10 +447,12 @@ class BrailleDevice extends ChangeNotifier {
           _characteristic(_controlUuid),
           value: [command],
         );
+        if (_disposed) return;
 
         CrashLog.log('BLE', 'Sent result: $isCorrect ($command)');
         return;
       } catch (error, stack) {
+        if (_disposed || !_isConnected) return;
         CrashLog.error(
           'BLE',
           'Failed to send result (attempt $attempt): $error',
@@ -425,7 +468,7 @@ class BrailleDevice extends ChangeNotifier {
   }
 
   void _setScanning(bool value) {
-    if (_isScanning == value) return;
+    if (_disposed || _isScanning == value) return;
     _isScanning = value;
     notifyListeners();
   }
@@ -437,6 +480,7 @@ class BrailleDevice extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _answerTimer?.cancel();
     _reconnectTimer?.cancel();
@@ -446,6 +490,7 @@ class BrailleDevice extends ChangeNotifier {
     _maskSubscription?.cancel();
     _stateSubscription?.cancel();
     _pressController.close();
+    _backspaceController.close();
     super.dispose();
   }
 }

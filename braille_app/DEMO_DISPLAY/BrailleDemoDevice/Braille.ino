@@ -262,8 +262,12 @@ void loop() {
     }
   }
 
-  bool submitPressed = updatePin(submitButton, now);
-  bool resetPressed = updatePin(resetButton, now);
+  // Only the press edge counts. updatePin() also reports the release, which
+  // would otherwise fire a second Reset (a second Backspace in the app).
+  bool submitPressed = updatePin(submitButton, now) &&
+                       submitButton.stableState == BUTTON_PRESSED;
+  bool resetPressed = updatePin(resetButton, now) &&
+                      resetButton.stableState == BUTTON_PRESSED;
 
   switch (state) {
     case READY: {

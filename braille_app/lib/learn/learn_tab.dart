@@ -172,6 +172,7 @@ class _LearnTabState extends State<LearnTab> {
   final Set<int> _awardedCleanWords = {};
 
   StreamSubscription<int>? pressSubscription;
+  StreamSubscription<void>? backspaceSubscription;
 
   Set<int> pressedButtons = {};
   Set<int> correctButtons = {};
@@ -230,11 +231,16 @@ class _LearnTabState extends State<LearnTab> {
     super.initState();
 
     pressSubscription = widget.device.onPress.listen(submitBrailleButtons);
+    // Reset on the physical device while it is READY works like Backspace.
+    backspaceSubscription = widget.device.onBackspace.listen((_) {
+      if (mounted) goBackOneLetter();
+    });
   }
 
   @override
   void dispose() {
     pressSubscription?.cancel();
+    backspaceSubscription?.cancel();
     super.dispose();
   }
 
